@@ -2,15 +2,21 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/fede9k/Timeline-Calendar/backend/internal/adapters/crypto"
 	"github.com/fede9k/Timeline-Calendar/backend/internal/adapters/httpapi"
+	"github.com/fede9k/Timeline-Calendar/backend/internal/adapters/workspace"
 )
 
 func main() {
@@ -21,9 +27,29 @@ func main() {
 		addr = ":8080"
 	}
 
+	masterKEK, ephemeral, err := loadOrGenerateMasterKEK(os.Getenv("TLC_MASTER_KEK_HEX"))
+	if err != nil {
+		logger.Error("failed to initialize master KEK", "err", err)
+		os.Exit(1)
+	}
+	if ephemeral {
+		logger.Warn("TLC_MASTER_KEK_HEX not set; generated ephemeral CSPRNG master KEK for this process")
+	}
+
+	cipherSvc, err := crypto.NewEnvelopeService(masterKEK, nil)
+	for i := range masterKEK {
+		masterKEK[i] = 0
+	}
+	if err != nil {
+		logger.Error("failed to initialize envelope cipher service", "err", err)
+		os.Exit(1)
+	}
+
+	store := workspace.NewStore(cipherSvc)
+
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           httpapi.NewHandler(),
+		Handler:           httpapi.NewHandlerWithDeps(cipherSvc, store),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -57,4 +83,24 @@ func main() {
 			os.Exit(1)
 		}
 	}
+}
+
+func loadOrGenerateMasterKEK(rawHex string) ([]byte, bool, error) {
+	trimmed := strings.TrimSpace(rawHex)
+	if trimmed != "" {
+		if len(trimmed) != crypto.KeySizeBytes*2 {
+			return nil, false, errors.New("TLC_MASTER_KEK_HEX must be exactly 64 hexadecimal characters (32 bytes)")
+		}
+		decoded, err := hex.DecodeString(trimmed)
+		if err != nil || len(decoded) != crypto.KeySizeBytes {
+			return nil, false, errors.New("TLC_MASTER_KEK_HEX contains invalid hexadecimal encoding")
+		}
+		return decoded, false, nil
+	}
+
+	ephemeralKEK := make([]byte, crypto.KeySizeBytes)
+	if _, err := io.ReadFull(rand.Reader, ephemeralKEK); err != nil {
+		return nil, false, errors.New("csprng read failure while generating master KEK")
+	}
+	return ephemeralKEK, true, nil
 }

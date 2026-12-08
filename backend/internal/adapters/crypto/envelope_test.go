@@ -91,7 +91,25 @@ func TestEnvelopeRejectsTamperAndAADTransplant(t *testing.T) {
 		t.Fatalf("expected ErrDecryptionRejected on table transplant, got %v", err)
 	}
 
-	// 3. Bit-flip ciphertext tamper -> must fail GCM tag verification.
+	// 3. Transplant ciphertext across tenants -> must fail decryption (distinct tenant DEK + AAD).
+	_, err = svc.ProvisionTenantDEK("22222222-2222-2222-2222-222222222222")
+	if err != nil {
+		t.Fatalf("ProvisionTenantDEK tenantB: %v", err)
+	}
+	transplantedTenantAAD := aad
+	transplantedTenantAAD.TenantID = "22222222-2222-2222-2222-222222222222"
+	if _, err := svc.OpenRecord(ctx, transplantedTenantAAD, sealed); !errors.Is(err, crypto.ErrDecryptionRejected) {
+		t.Fatalf("expected ErrDecryptionRejected on cross-tenant transplant, got %v", err)
+	}
+
+	// 4. Reject delimiter injection in TenantID or Table to guarantee injective canonical AAD tuples.
+	injectedAAD := aad
+	injectedAAD.Table = "rfc5545_items:injected"
+	if _, err := svc.SealRecord(ctx, injectedAAD, []byte(`{}`)); !errors.Is(err, crypto.ErrIncompleteAAD) {
+		t.Fatalf("expected ErrIncompleteAAD on colon in Table, got %v", err)
+	}
+
+	// 5. Bit-flip ciphertext tamper -> must fail GCM tag verification.
 	tampered := sealed
 	tampered.Ciphertext = append([]byte(nil), sealed.Ciphertext...)
 	tampered.Ciphertext[0] ^= 0xFF

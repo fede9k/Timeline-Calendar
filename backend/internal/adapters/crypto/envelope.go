@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 
 	"github.com/fede9k/Timeline-Calendar/backend/internal/ports"
@@ -66,8 +67,8 @@ func NewEnvelopeService(masterKEK []byte, store *MemoryKeyStore) (*EnvelopeServi
 
 // ProvisionTenantDEK generates a fresh 256-bit CSPRNG DEK and wraps it under the Master KEK.
 func (s *EnvelopeService) ProvisionTenantDEK(tenantID string) (int, error) {
-	if tenantID == "" {
-		return 0, errors.New("tenantID must not be empty")
+	if tenantID == "" || strings.ContainsRune(tenantID, ':') || hasASCIIControl(tenantID) {
+		return 0, errors.New("tenantID must be non-empty without colons or control characters")
 	}
 
 	rawDEK := make([]byte, KeySizeBytes)
@@ -223,7 +224,22 @@ func validateAAD(aad ports.RecordAAD) error {
 	if aad.TenantID == "" || aad.Table == "" || aad.RecordID == "" {
 		return ErrIncompleteAAD
 	}
+	if strings.ContainsRune(aad.TenantID, ':') || strings.ContainsRune(aad.Table, ':') {
+		return ErrIncompleteAAD
+	}
+	if hasASCIIControl(aad.TenantID) || hasASCIIControl(aad.Table) || hasASCIIControl(aad.RecordID) {
+		return ErrIncompleteAAD
+	}
 	return nil
+}
+
+func hasASCIIControl(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] == 0x7f {
+			return true
+		}
+	}
+	return false
 }
 
 func buildWrapAAD(tenantID string, version int) []byte {

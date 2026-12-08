@@ -265,6 +265,60 @@
           }
         ]
       }
+    },
+    {
+      "name": "case_06_explicit_jump_over_policy_preserves_unbroken_block",
+      "input": {
+        "dayInPointMin": 540,
+        "dayOutPointMin": 1140,
+        "playheadMin": 540,
+        "anchors": [
+          {
+            "id": "standup",
+            "class": "HARD_LOCKED_ANCHOR",
+            "startMin": 570,
+            "endMin": 600,
+            "preBufferMin": 0,
+            "postBufferMin": 5,
+            "isAllDay": false,
+            "isTransparent": false
+          }
+        ],
+        "clips": [
+          {
+            "id": "deep-focus-unbroken",
+            "targetDurationMin": 60,
+            "minViableSliceMin": 15,
+            "splitPolicy": "JUMP_OVER"
+          },
+          {
+            "id": "review-note",
+            "targetDurationMin": 25,
+            "minViableSliceMin": 15,
+            "splitPolicy": "AUTO_SPLIT"
+          }
+        ]
+      },
+      "expected": {
+        "referenceHeaderIds": [],
+        "scheduledSlices": [
+          {
+            "clipId": "deep-focus-unbroken",
+            "sliceIndex": 0,
+            "startMin": 605,
+            "endMin": 665,
+            "durationMin": 60
+          },
+          {
+            "clipId": "review-note",
+            "sliceIndex": 0,
+            "startMin": 665,
+            "endMin": 690,
+            "durationMin": 25
+          }
+        ],
+        "overflowPool": []
+      }
     }
   ]
 }
