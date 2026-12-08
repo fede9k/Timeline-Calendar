@@ -24,7 +24,7 @@ func main() {
 
 	addr := os.Getenv("TLC_LISTEN_ADDR")
 	if addr == "" {
-		addr = ":8080"
+		addr = "127.0.0.1:18080"
 	}
 
 	masterKEK, ephemeral, err := loadOrGenerateMasterKEK(os.Getenv("TLC_MASTER_KEK_HEX"))

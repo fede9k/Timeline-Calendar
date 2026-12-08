@@ -162,7 +162,7 @@ function renderDesktopHorizontalStrip(
     referenceLabels.length > 0
       ? `REF HEADER: ${referenceLabels.join("  •  ")}`
       : "REF HEADER: No all-day or transparent banners";
-  ctx.fillText(refSummary, padLeft + 8, refY + 15, Math.max(40, usableW - 16));
+  drawClippedText(ctx, refSummary, padLeft + 8, refY + 15, Math.max(40, usableW - 16));
 
   // 3. Track Lane 1: Fixed Timecode Anchors + J/L Pre/Post Transition Buffers
   const anchorY = 56;
@@ -218,10 +218,11 @@ function renderDesktopHorizontalStrip(
         anc.title !== undefined && anc.title.length > 0 ? anc.title : `Anchor ${anc.id}`;
       ctx.fillStyle = "#e6edf3";
       ctx.font = "600 12px system-ui, sans-serif";
-      ctx.fillText(label, coreStartX + 6, anchorY + 24, Math.max(18, coreW - 12));
+      drawClippedText(ctx, label, coreStartX + 6, anchorY + 24, Math.max(18, coreW - 12));
       ctx.fillStyle = "#b1bac4";
       ctx.font = "11px ui-monospace, monospace";
-      ctx.fillText(
+      drawClippedText(
+        ctx,
         `${formatTimecodeMin(anc.startMin)}-${formatTimecodeMin(anc.endMin)}`,
         coreStartX + 6,
         anchorY + 41,
@@ -294,7 +295,8 @@ function renderDesktopHorizontalStrip(
 
       ctx.fillStyle = "#ffffff";
       ctx.font = "600 12px system-ui, sans-serif";
-      ctx.fillText(
+      drawClippedText(
+        ctx,
         `${baseTitle}${partSuffix} [${slice.durationMin}m]`,
         x1 + 7,
         storyY + 42,
@@ -302,7 +304,8 @@ function renderDesktopHorizontalStrip(
       );
       ctx.fillStyle = "#c9d1d9";
       ctx.font = "11px ui-monospace, monospace";
-      ctx.fillText(
+      drawClippedText(
+        ctx,
         `${formatTimecodeMin(slice.startMin)}-${formatTimecodeMin(slice.endMin)}`,
         x1 + 7,
         storyY + 60,
@@ -331,7 +334,8 @@ function renderDesktopHorizontalStrip(
       if (gw > 56) {
         ctx.fillStyle = "#d2ebff";
         ctx.font = "600 10px ui-monospace, monospace";
-        ctx.fillText(
+        drawClippedText(
+          ctx,
           `ALT ${formatTimecodeMin(ghost.startMin)}-${formatTimecodeMin(ghost.endMin)}`,
           gx1 + 6,
           storyY + 28,
@@ -478,7 +482,8 @@ function renderMobileVerticalStrip(
           anc.title !== undefined && anc.title.length > 0 ? anc.title : `Anchor ${anc.id}`;
         ctx.fillStyle = "#e6edf3";
         ctx.font = "600 12px system-ui, sans-serif";
-        ctx.fillText(
+        drawClippedText(
+          ctx,
           `${label} (${formatTimecodeMin(anc.startMin)}-${formatTimecodeMin(anc.endMin)})`,
           laneX + 14,
           coreStartY + Math.min(18, h - 4),
@@ -544,7 +549,8 @@ function renderMobileVerticalStrip(
 
       ctx.fillStyle = "#ffffff";
       ctx.font = "600 12px system-ui, sans-serif";
-      ctx.fillText(
+      drawClippedText(
+        ctx,
         `${baseTitle}${partSuffix} [${slice.durationMin}m]`,
         laneX + 14,
         y1 + 16,
@@ -553,7 +559,8 @@ function renderMobileVerticalStrip(
       if (height >= 36) {
         ctx.fillStyle = "#c9d1d9";
         ctx.font = "11px ui-monospace, monospace";
-        ctx.fillText(
+        drawClippedText(
+          ctx,
           `${formatTimecodeMin(slice.startMin)}-${formatTimecodeMin(slice.endMin)}`,
           laneX + 14,
           y1 + 31,
@@ -633,4 +640,46 @@ function groupSlicesByClip(slices: readonly ScheduledSlice[]): Map<string, Sched
     list.sort((a, b) => a.sliceIndex - b.sliceIndex);
   }
   return grouped;
+}
+
+function drawClippedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidthPx: number,
+): void {
+  if (maxWidthPx <= 8 || text.length === 0) {
+    return;
+  }
+  if (typeof ctx.measureText !== "function") {
+    ctx.fillText(text, x, y);
+    return;
+  }
+  if (ctx.measureText(text).width <= maxWidthPx) {
+    ctx.fillText(text, x, y);
+    return;
+  }
+
+  const ellipsis = "…";
+  if (ctx.measureText(ellipsis).width > maxWidthPx) {
+    return;
+  }
+
+  let low = 0;
+  let high = text.length;
+  let best = ellipsis;
+
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    const candidate = `${text.slice(0, mid).trimEnd()}${ellipsis}`;
+    if (ctx.measureText(candidate).width <= maxWidthPx) {
+      best = candidate;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+
+  ctx.fillText(best, x, y);
 }

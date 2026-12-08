@@ -102,6 +102,85 @@ const INITIAL_OBSERVATIONS: readonly DurationObservation[] = [
   },
 ];
 
+const INITIAL_SEED_ICS = [
+  "BEGIN:VCALENDAR",
+  "VERSION:2.0",
+  "PRODID:-//Timeline-Calendar//Starter Anchors//EN",
+  "BEGIN:VEVENT",
+  "UID:release-window",
+  "DTSTART;VALUE=DATE:20260316",
+  "DTEND;VALUE=DATE:20260317",
+  "SUMMARY:Sprint 01 Release Freeze Window",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:client-sync",
+  "DTSTART:20260316T103000Z",
+  "DTEND:20260316T113000Z",
+  "ORGANIZER:mailto:lead@example.com",
+  "ATTENDEE:mailto:external@example.org",
+  "SUMMARY:Architecture & Integration Sync",
+  "END:VEVENT",
+  "END:VCALENDAR",
+].join("\r\n");
+
+async function bootstrapRemoteWorkspaceIfFresh(day: string): Promise<boolean> {
+  const probe = await probeWorkspaceSnapshot(day);
+  if (!probe.ok) {
+    return false;
+  }
+  if (
+    probe.data.anchors.length > 0 ||
+    probe.data.storyline.length > 0 ||
+    probe.data.mediaPool.length > 0
+  ) {
+    return true;
+  }
+
+  const icsRes = await syncWorkspaceIcsFeed(day, INITIAL_SEED_ICS);
+  if (!icsRes.ok) {
+    return false;
+  }
+
+  const bufRes = await syncWorkspaceCommand(day, {
+    commandId: "seed-buf-client-sync",
+    type: "ADJUST_ANCHOR_BUFFER",
+    anchorId: "client-sync",
+    preBufferMin: 10,
+    postBufferMin: 5,
+  });
+  if (!bufRes.ok) {
+    return false;
+  }
+
+  for (const item of INITIAL_STORYLINE) {
+    const addRes = await syncWorkspaceCommand(day, {
+      commandId: `seed-add-${item.id}`,
+      type: "ADD_POOL_ITEM",
+      itemId: item.id,
+      title: item.title,
+      firstFrame: item.firstFrame,
+      durationMin: item.targetDurationMin,
+    });
+    if (!addRes.ok) {
+      return false;
+    }
+    const schedRes = await syncWorkspaceCommand(day, {
+      commandId: `seed-sched-${item.id}`,
+      type: "SCHEDULE_POOL_ITEM",
+      poolItemId: item.id,
+      minViableSliceMin: item.minViableSliceMin,
+      splitPolicy: item.splitPolicy,
+    });
+    if (!schedRes.ok) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Module-level promise deduplicates StrictMode double-mount probes cleanly.
+let initialBootstrapPromise: Promise<boolean> | null = null;
+
 const SAMPLE_READONLY_ICS = [
   "BEGIN:VCALENDAR",
   "VERSION:2.0",
@@ -181,23 +260,23 @@ export function App({ initialState }: AppProps = {}) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isScrubbingRef = useRef<boolean>(false);
 
-  // Non-blocking background probe on initial mount; degrades silently to local-first offline mode.
+  // Non-blocking background probe & starter seed on initial mount; degrades silently to local-first offline mode.
   useEffect(() => {
-    let cancelled = false;
-    void probeWorkspaceSnapshot("2026-03-16").then((res) => {
-      if (cancelled) {
-        return;
+    let active = true;
+    if (initialBootstrapPromise === null) {
+      initialBootstrapPromise = bootstrapRemoteWorkspaceIfFresh("2026-03-16");
+    }
+    void initialBootstrapPromise.then((ok) => {
+      if (!ok) {
+        initialBootstrapPromise = null;
       }
-      if (res.ok) {
-        backendReachableRef.current = true;
-        setSyncStatus("SYNCED");
-      } else {
-        backendReachableRef.current = false;
-        setSyncStatus("LOCAL_FIRST");
+      backendReachableRef.current = ok;
+      if (active) {
+        setSyncStatus(ok ? "SYNCED" : "LOCAL_FIRST");
       }
     });
     return () => {
-      cancelled = true;
+      active = false;
     };
   }, []);
 
@@ -583,7 +662,11 @@ export function App({ initialState }: AppProps = {}) {
           </div>
 
           <div
+            role="progressbar"
             aria-label="Silent Spatial Progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(elapsedRatio * 100)}
             style={{
               height: 10,
               borderRadius: 5,

@@ -23,5 +23,6 @@ COPY --from=go-builder /out/tlc-api /app/tlc-api
 COPY --from=web-builder /build/web/dist /app/public
 COPY backend/migrations /app/migrations
 USER nonroot:nonroot
+ENV TLC_LISTEN_ADDR=":8080"
 EXPOSE 8080
 ENTRYPOINT ["/app/tlc-api"]

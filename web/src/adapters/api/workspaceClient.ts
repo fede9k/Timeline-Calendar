@@ -36,6 +36,7 @@ export interface WorkspaceCommandRequest {
   readonly title?: string;
   readonly firstFrame?: string;
   readonly durationMin?: number;
+  readonly minViableSliceMin?: number;
   readonly poolItemId?: string;
   readonly clipId?: string;
   readonly splitPolicy?: SplitPolicy;
