@@ -1,0 +1,270 @@
+{
+  "schemaVersion": "1.0.0",
+  "description": "Canonical cross-language test vectors for the 1D Magnetic Layout Solver (must pass identically in Go 1.27 and TypeScript).",
+  "cases": [
+    {
+      "name": "case_01_contiguous_push_and_reference_isolation",
+      "input": {
+        "dayInPointMin": 540,
+        "dayOutPointMin": 1140,
+        "playheadMin": 555,
+        "anchors": [
+          {
+            "id": "all-day-conf",
+            "class": "REFERENCE_HEADER",
+            "startMin": 0,
+            "endMin": 1440,
+            "preBufferMin": 0,
+            "postBufferMin": 0,
+            "isAllDay": true,
+            "isTransparent": false
+          }
+        ],
+        "clips": [
+          {
+            "id": "clip-a",
+            "targetDurationMin": 45,
+            "minViableSliceMin": 15,
+            "splitPolicy": "AUTO_SPLIT"
+          },
+          {
+            "id": "clip-b",
+            "targetDurationMin": 60,
+            "minViableSliceMin": 15,
+            "splitPolicy": "AUTO_SPLIT"
+          }
+        ]
+      },
+      "expected": {
+        "referenceHeaderIds": ["all-day-conf"],
+        "scheduledSlices": [
+          {
+            "clipId": "clip-a",
+            "sliceIndex": 0,
+            "startMin": 555,
+            "endMin": 600,
+            "durationMin": 45
+          },
+          {
+            "clipId": "clip-b",
+            "sliceIndex": 0,
+            "startMin": 600,
+            "endMin": 660,
+            "durationMin": 60
+          }
+        ],
+        "overflowPool": []
+      }
+    },
+    {
+      "name": "case_02_anchor_jl_buffers_auto_split",
+      "input": {
+        "dayInPointMin": 540,
+        "dayOutPointMin": 1140,
+        "playheadMin": 540,
+        "anchors": [
+          {
+            "id": "ext-call",
+            "class": "HARD_LOCKED_ANCHOR",
+            "startMin": 580,
+            "endMin": 640,
+            "preBufferMin": 10,
+            "postBufferMin": 5,
+            "isAllDay": false,
+            "isTransparent": false
+          }
+        ],
+        "clips": [
+          {
+            "id": "deep-work",
+            "targetDurationMin": 75,
+            "minViableSliceMin": 15,
+            "splitPolicy": "AUTO_SPLIT"
+          }
+        ]
+      },
+      "expected": {
+        "referenceHeaderIds": [],
+        "scheduledSlices": [
+          {
+            "clipId": "deep-work",
+            "sliceIndex": 0,
+            "startMin": 540,
+            "endMin": 570,
+            "durationMin": 30
+          },
+          {
+            "clipId": "deep-work",
+            "sliceIndex": 1,
+            "startMin": 645,
+            "endMin": 690,
+            "durationMin": 45
+          }
+        ],
+        "overflowPool": []
+      }
+    },
+    {
+      "name": "case_03_sub_threshold_gap_jump_over_and_crumb_prevention",
+      "input": {
+        "dayInPointMin": 540,
+        "dayOutPointMin": 1140,
+        "playheadMin": 540,
+        "anchors": [
+          {
+            "id": "anc-1",
+            "class": "HARD_LOCKED_ANCHOR",
+            "startMin": 550,
+            "endMin": 600,
+            "preBufferMin": 0,
+            "postBufferMin": 0,
+            "isAllDay": false,
+            "isTransparent": false
+          },
+          {
+            "id": "anc-2",
+            "class": "SOFT_LOCKED_ANCHOR",
+            "startMin": 616,
+            "endMin": 660,
+            "preBufferMin": 0,
+            "postBufferMin": 0,
+            "isAllDay": false,
+            "isTransparent": false
+          }
+        ],
+        "clips": [
+          {
+            "id": "clip-20m",
+            "targetDurationMin": 20,
+            "minViableSliceMin": 15,
+            "splitPolicy": "AUTO_SPLIT"
+          }
+        ]
+      },
+      "expected": {
+        "referenceHeaderIds": [],
+        "scheduledSlices": [
+          {
+            "clipId": "clip-20m",
+            "sliceIndex": 0,
+            "startMin": 660,
+            "endMin": 680,
+            "durationMin": 20
+          }
+        ],
+        "overflowPool": []
+      }
+    },
+    {
+      "name": "case_04_overlapping_anchors_and_micro_slice_5m",
+      "input": {
+        "dayInPointMin": 540,
+        "dayOutPointMin": 1140,
+        "playheadMin": 595,
+        "anchors": [
+          {
+            "id": "anc-a",
+            "class": "HARD_LOCKED_ANCHOR",
+            "startMin": 600,
+            "endMin": 630,
+            "preBufferMin": 0,
+            "postBufferMin": 0,
+            "isAllDay": false,
+            "isTransparent": false
+          },
+          {
+            "id": "anc-b",
+            "class": "HARD_LOCKED_ANCHOR",
+            "startMin": 620,
+            "endMin": 650,
+            "preBufferMin": 0,
+            "postBufferMin": 5,
+            "isAllDay": false,
+            "isTransparent": false
+          }
+        ],
+        "clips": [
+          {
+            "id": "micro-5m",
+            "targetDurationMin": 5,
+            "minViableSliceMin": 5,
+            "splitPolicy": "JUMP_OVER"
+          },
+          {
+            "id": "next-clip",
+            "targetDurationMin": 30,
+            "minViableSliceMin": 15,
+            "splitPolicy": "AUTO_SPLIT"
+          }
+        ]
+      },
+      "expected": {
+        "referenceHeaderIds": [],
+        "scheduledSlices": [
+          {
+            "clipId": "micro-5m",
+            "sliceIndex": 0,
+            "startMin": 595,
+            "endMin": 600,
+            "durationMin": 5
+          },
+          {
+            "clipId": "next-clip",
+            "sliceIndex": 0,
+            "startMin": 655,
+            "endMin": 685,
+            "durationMin": 30
+          }
+        ],
+        "overflowPool": []
+      }
+    },
+    {
+      "name": "case_05_non_punitive_eod_overflow",
+      "input": {
+        "dayInPointMin": 540,
+        "dayOutPointMin": 1140,
+        "playheadMin": 1100,
+        "anchors": [],
+        "clips": [
+          {
+            "id": "clip-split-eod",
+            "targetDurationMin": 60,
+            "minViableSliceMin": 15,
+            "splitPolicy": "AUTO_SPLIT"
+          },
+          {
+            "id": "clip-full-overflow",
+            "targetDurationMin": 25,
+            "minViableSliceMin": 15,
+            "splitPolicy": "AUTO_SPLIT"
+          }
+        ]
+      },
+      "expected": {
+        "referenceHeaderIds": [],
+        "scheduledSlices": [
+          {
+            "clipId": "clip-split-eod",
+            "sliceIndex": 0,
+            "startMin": 1100,
+            "endMin": 1140,
+            "durationMin": 40
+          }
+        ],
+        "overflowPool": [
+          {
+            "clipId": "clip-split-eod",
+            "remainingDurationMin": 20,
+            "hadPartialSchedule": true
+          },
+          {
+            "clipId": "clip-full-overflow",
+            "remainingDurationMin": 25,
+            "hadPartialSchedule": false
+          }
+        ]
+      }
+    }
+  ]
+}

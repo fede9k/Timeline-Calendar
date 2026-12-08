@@ -1,0 +1,12 @@
+{
+  "name": "tlc-team",
+  "displayName": "Timeline-Calendar Engineering & Veto Team",
+  "version": "1.0.0",
+  "description": "Specialized 5-role engineering, AppSec/license, DevOps, and EU MDR cognitive-ergonomics veto team for Timeline-Calendar.",
+  "author": "Timeline-Calendar Core Team",
+  "suggestedPrompts": [
+    "Run a full architecture, Non-SaMD, security, and license audit across the repository",
+    "Plan and execute the next Phase 1 feature sprint with the 5-agent team and veto gates",
+    "Verify cross-language Magnetic Solver parity between Go 1.27 and TypeScript"
+  ]
+}

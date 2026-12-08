@@ -1,0 +1,11 @@
+{
+  "quality-stop-gate": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python hooks/stop_quality_gate.py",
+        "timeout": 45
+      }
+    ]
+  }
+}

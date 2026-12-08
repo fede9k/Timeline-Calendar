@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: tlc-postgres17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: tlc_postgres_local_dev
+      POSTGRES_DB: timeline_calendar
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - tlc_pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d timeline_calendar"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  tlc_pgdata:

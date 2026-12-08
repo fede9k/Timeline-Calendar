@@ -1,0 +1,22 @@
+log:
+  level: info
+
+runner:
+  file: .runner
+  capacity: 1
+  timeout: 15m
+  insecure: false
+  fetch_timeout: 5s
+  fetch_interval: 2s
+  labels:
+    - "ubuntu-latest:docker://docker.gitea.com/runner-images:ubuntu-latest"
+
+cache:
+  enabled: true
+  dir: "/data/cache"
+
+container:
+  network: "bridge"
+  privileged: false
+  options: "--memory=3g --cpus=2"
+  valid_volumes: []

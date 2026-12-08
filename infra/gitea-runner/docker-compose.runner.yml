@@ -1,0 +1,21 @@
+services:
+  gitea-act-runner:
+    image: docker.gitea.com/act_runner:latest
+    container_name: tlc-gitea-runner
+    restart: unless-stopped
+    environment:
+      CONFIG_FILE: /config.yaml
+      GITEA_INSTANCE_URL: "${GITEA_INSTANCE_URL}"
+      GITEA_RUNNER_REGISTRATION_TOKEN: "${GITEA_RUNNER_REGISTRATION_TOKEN}"
+      GITEA_RUNNER_NAME: "${GITEA_RUNNER_NAME:-tlc-gitea-runner-01}"
+    volumes:
+      - ./config.yaml:/config.yaml:ro
+      - ./data:/data
+      # Required by act_runner daemon itself to spawn isolated job & postgres:17-alpine service containers.
+      # Note: config.yaml sets privileged=false and valid_volumes=[] so job steps CANNOT mount host docker.sock.
+      - /var/run/docker.sock:/var/run/docker.sock
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 512M

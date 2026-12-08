@@ -1,0 +1,36 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Go
+backend/bin/
+*.exe
+*.test
+*.out
+coverage.txt
+
+# Web / Node
+web/node_modules/
+web/dist/
+web/coverage/
+*.tsbuildinfo
+
+# Local Env & Secrets (NEVER commit secrets)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+infra/gitea-runner/.runner
+infra/gitea-runner/data/
