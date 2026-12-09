@@ -28,30 +28,30 @@ describe("Empirical Duration Mirror (Private Neutral Advisory Helper)", () => {
     },
   ];
 
-  it("extracts unique lowercase keywords (>= 3 chars) excluding trivial conjunctions", () => {
-    expect(extractNormalizedKeywords("Write the SQL & Schema for Migration!")).toEqual([
-      "write",
-      "sql",
+  it("extracts unique lowercase keywords (>= 3 chars, including Italian accented chars) excluding trivial conjunctions", () => {
+    expect(extractNormalizedKeywords("Scrivi la Migrazione & Attività per lo Schema!")).toEqual([
+      "scrivi",
+      "migrazione",
+      "attività",
       "schema",
-      "migration",
     ]);
   });
 
-  it("computes rounded observed average and neutral advisory string for matching title keywords", () => {
+  it("computes rounded observed average and neutral Italian advisory string for matching title keywords", () => {
     const estimate = computeDurationMirrorEstimate("Draft Migration Script", history);
     expect(estimate).toEqual({
       matchedObservationCount: 2,
       observedAverageMin: 50, // (40 + 60) / 2 = 50
       matchedKeywords: ["migration"],
-      advisoryText: "Observed average for similar blocks: ~50m",
+      advisoryText: "Durata media osservata per blocchi simili: ~50m",
     });
 
     expect(getDurationMirrorHint("Canvas Playhead Tuning", history)).toBe(
-      "Observed average for similar blocks: ~35m",
+      "Durata media osservata per blocchi simili: ~35m",
     );
 
     expect(getDurationMirrorHint("Canvas Renderer Check", history)).toBe(
-      "Observed average for similar blocks: ~48m",
+      "Durata media osservata per blocchi simili: ~48m",
     );
   });
 

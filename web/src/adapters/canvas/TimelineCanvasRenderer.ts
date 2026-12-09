@@ -160,8 +160,8 @@ function renderDesktopHorizontalStrip(
   ctx.font = "11px system-ui, -apple-system, sans-serif";
   const refSummary =
     referenceLabels.length > 0
-      ? `REF HEADER: ${referenceLabels.join("  •  ")}`
-      : "REF HEADER: No all-day or transparent banners";
+      ? `INTESTAZIONE RIF.: ${referenceLabels.join("  •  ")}`
+      : "INTESTAZIONE RIF.: Nessun evento giornaliero o trasparente";
   drawClippedText(ctx, refSummary, padLeft + 8, refY + 15, Math.max(40, usableW - 16));
 
   // 3. Track Lane 1: Fixed Timecode Anchors + J/L Pre/Post Transition Buffers
@@ -215,7 +215,7 @@ function renderDesktopHorizontalStrip(
 
     if (coreW > 36) {
       const label =
-        anc.title !== undefined && anc.title.length > 0 ? anc.title : `Anchor ${anc.id}`;
+        anc.title !== undefined && anc.title.length > 0 ? anc.title : `Ancora ${anc.id}`;
       ctx.fillStyle = "#e6edf3";
       ctx.font = "600 12px system-ui, sans-serif";
       drawClippedText(ctx, label, coreStartX + 6, anchorY + 24, Math.max(18, coreW - 12));
@@ -408,8 +408,8 @@ function renderMobileVerticalStrip(
     mobileZoom === "FOCUS_2H"
       ? "Focus 2h"
       : mobileZoom === "WORKDAY_8H"
-        ? "Workday 8h"
-        : "Full Day";
+        ? "Giornata 8h"
+        : "Giornata Intera";
   const referenceLabels = collectReferenceHeaderLabels(props.anchors);
   ctx.fillStyle = "#151d27";
   ctx.fillRect(10, 8, cssWidth - 20, 22);
@@ -420,9 +420,9 @@ function renderMobileVerticalStrip(
   ctx.font = "11px system-ui, sans-serif";
   const headerText =
     referenceLabels.length > 0
-      ? `${zoomLabel} (${formatTimecodeMin(windowStartMin)}-${formatTimecodeMin(windowEndMin)}) • REF: ${referenceLabels.join(", ")}`
-      : `${zoomLabel} (${formatTimecodeMin(windowStartMin)}-${formatTimecodeMin(windowEndMin)}) • 1-Thumb Vertical Storyline`;
-  ctx.fillText(headerText, 16, 23, Math.max(60, cssWidth - 32));
+      ? `${zoomLabel} (${formatTimecodeMin(windowStartMin)}-${formatTimecodeMin(windowEndMin)}) • RIF.: ${referenceLabels.join(", ")}`
+      : `${zoomLabel} (${formatTimecodeMin(windowStartMin)}-${formatTimecodeMin(windowEndMin)}) • Timeline Verticale 1-Pollice`;
+  drawClippedText(ctx, headerText, 16, 23, Math.max(60, cssWidth - 32));
 
   // 2. Single-Thumb Vertical Track Background & Timecode Ticks
   ctx.fillStyle = "#161d26";

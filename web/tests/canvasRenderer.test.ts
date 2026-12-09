@@ -128,7 +128,7 @@ describe("Proportional HTML5 Canvas 2D Dual-Orientation Renderer", () => {
       .filter((entry) => entry.op === "fillText")
       .map((entry) => String(entry.args[0]));
 
-    expect(texts.some((t) => t.includes("REF HEADER: Release Freeze"))).toBe(true);
+    expect(texts.some((t) => t.includes("INTESTAZIONE RIF.: Release Freeze"))).toBe(true);
     expect(texts.some((t) => t.includes("Partner Sync"))).toBe(true);
     expect(texts.some((t) => t.includes("Schema Migration (1/2)"))).toBe(true);
     expect(texts.some((t) => t.includes("ALT 11:10-12:50"))).toBe(true);

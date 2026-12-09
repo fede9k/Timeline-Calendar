@@ -345,7 +345,7 @@ export function applySessionAction(
       );
       const microTask: StorylineTask = {
         id: microId,
-        title: `${targetTask.title} (5m Initiation Slice)`,
+        title: `${targetTask.title} (Micro-Taglio Avvio 5m)`,
         firstFrame: targetTask.firstFrame,
         targetDurationMin: 5,
         minViableSliceMin: 5,

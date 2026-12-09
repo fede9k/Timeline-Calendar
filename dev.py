@@ -63,6 +63,7 @@ PERMISSIVE_GO_LICENSE_MARKERS = (
 SEMANTIC_WORD_TOKEN_RE = re.compile(r"[A-Z]+(?=[A-Z][a-z]|[^A-Za-z]|$)|[A-Z]?[a-z]+")
 BANNED_CLINICAL_TOKENS = frozenset(
     {
+        # English clinical/diagnostic/therapeutic tokens
         "adhd",
         "symptom",
         "symptoms",
@@ -82,6 +83,32 @@ BANNED_CLINICAL_TOKENS = frozenset(
         "medications",
         "psychiatry",
         "psychiatric",
+        # Italian clinical/diagnostic/therapeutic tokens
+        "sintomo",
+        "sintomi",
+        "terapia",
+        "terapie",
+        "terapeutico",
+        "terapeutica",
+        "terapista",
+        "diagnosi",
+        "diagnostico",
+        "diagnostica",
+        "clinico",
+        "clinica",
+        "clinici",
+        "cliniche",
+        "disturbo",
+        "disturbi",
+        "paziente",
+        "pazienti",
+        "trattamento",
+        "trattamenti",
+        "farmaco",
+        "farmaci",
+        "psichiatria",
+        "psichiatrico",
+        "psichiatrica",
     }
 )
 

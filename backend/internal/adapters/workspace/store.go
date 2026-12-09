@@ -26,13 +26,13 @@ const (
 	tableRFC5545Items   = "rfc5545_items"
 	tableStorylineNodes = "magnetic_storyline_nodes"
 
-	defaultFirstFrameText     = "Open item and take first concrete step"
+	defaultFirstFrameText     = "Apri l'elemento ed esegui il primo passo concreto"
 	defaultVTODODurationMin   = 30
 	defaultMinViableSliceMin  = 15
 	maxAnchorBufferMin        = 240
 	minutesPerDay             = 1440
 	microSliceDurationMin     = 5
-	microSliceTitleAnnotation = " (5m Initiation Slice)"
+	microSliceTitleAnnotation = " (Micro-Taglio Avvio 5m)"
 
 	maxCommandIDBytes     = 128
 	maxEntityIDBytes      = 256

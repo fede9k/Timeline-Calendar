@@ -23,10 +23,31 @@ const IGNORED_KEYWORDS: ReadonlySet<string> = new Set([
   "this",
   "slice",
   "initiation",
+  "del",
+  "della",
+  "dei",
+  "degli",
+  "delle",
+  "con",
+  "per",
+  "tra",
+  "fra",
+  "nel",
+  "nella",
+  "sul",
+  "sulla",
+  "che",
+  "non",
+  "una",
+  "uno",
+  "gli",
+  "micro",
+  "taglio",
+  "avvio",
 ]);
 
 export function extractNormalizedKeywords(title: string): string[] {
-  const rawTokens = title.toLowerCase().split(/[^a-z0-9]+/);
+  const rawTokens = title.toLowerCase().split(/[^a-zàèéìíîòóùú0-9]+/i);
   const unique: string[] = [];
   const seen = new Set<string>();
 
@@ -87,7 +108,7 @@ export function computeDurationMirrorEstimate(
     matchedObservationCount: matchedCount,
     observedAverageMin,
     matchedKeywords,
-    advisoryText: `Observed average for similar blocks: ~${observedAverageMin}m`,
+    advisoryText: `Durata media osservata per blocchi simili: ~${observedAverageMin}m`,
   };
 }
 

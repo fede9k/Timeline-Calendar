@@ -2,7 +2,7 @@ import { type Anchor, classifyRFC5545Item } from "./solver";
 
 export const MAX_ICS_CHARS = 1024 * 1024; // 1 MiB safety ceiling
 export const MAX_ICS_COMPONENTS = 2000;
-export const DEFAULT_IMPORTED_FIRST_FRAME = "Open item and take first concrete step";
+export const DEFAULT_IMPORTED_FIRST_FRAME = "Apri l'elemento ed esegui il primo passo concreto";
 export const DEFAULT_VTODO_DURATION_MIN = 30;
 const FALLBACK_TARGET_DATE = "1970-01-01";
 const MAX_DURATION_TEXT_LEN = 64;

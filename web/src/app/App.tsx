@@ -38,7 +38,7 @@ import {
 const INITIAL_ANCHORS: readonly SessionAnchor[] = [
   {
     id: "release-window",
-    title: "Sprint 01 Release Freeze Window",
+    title: "Finestra Rilascio Sprint 01",
     class: "REFERENCE_HEADER",
     startMin: 0,
     endMin: 1440,
@@ -49,7 +49,7 @@ const INITIAL_ANCHORS: readonly SessionAnchor[] = [
   },
   {
     id: "client-sync",
-    title: "Architecture & Integration Sync",
+    title: "Allineamento Architettura & Integrazione",
     class: "HARD_LOCKED_ANCHOR",
     startMin: 630,
     endMin: 690,
@@ -63,24 +63,24 @@ const INITIAL_ANCHORS: readonly SessionAnchor[] = [
 const INITIAL_STORYLINE: readonly StorylineTask[] = [
   {
     id: "arch-spec",
-    title: "Dual-Layer Schema & RLS Migration",
-    firstFrame: "Open migrations/0001_initial_dual_layer_rls.sql at line 1",
+    title: "Migrazione Schema Dual-Layer & RLS",
+    firstFrame: "Apri migrations/0001_initial_dual_layer_rls.sql alla riga 1",
     targetDurationMin: 120,
     minViableSliceMin: 15,
     splitPolicy: "AUTO_SPLIT",
   },
   {
     id: "ics-parser",
-    title: "RFC 5545 Read-Only Feed Adapter",
-    firstFrame: "Inspect web/src/domain/icsParser.ts unfoldICSLines()",
+    title: "Adattatore Feed RFC 5545 Sola Lettura",
+    firstFrame: "Ispeziona web/src/domain/icsParser.ts unfoldICSLines()",
     targetDurationMin: 90,
     minViableSliceMin: 15,
     splitPolicy: "AUTO_SPLIT",
   },
   {
     id: "canvas-polish",
-    title: "Proportional Skimmer & Buffer Handles",
-    firstFrame: "Open TimelineCanvasRenderer.ts renderDesktopHorizontalStrip()",
+    title: "Skimmer Proporzionale & Maniglie Cuscinetto",
+    firstFrame: "Apri TimelineCanvasRenderer.ts renderDesktopHorizontalStrip()",
     targetDurationMin: 75,
     minViableSliceMin: 15,
     splitPolicy: "AUTO_SPLIT",
@@ -90,13 +90,13 @@ const INITIAL_STORYLINE: readonly StorylineTask[] = [
 const INITIAL_OBSERVATIONS: readonly DurationObservation[] = [
   {
     taskId: "obs-seed-1",
-    title: "PostgreSQL Schema Migration Review",
+    title: "Revisione Migrazione Schema PostgreSQL",
     plannedDurationMin: 60,
     actualDurationMin: 85,
   },
   {
     taskId: "obs-seed-2",
-    title: "RFC 5545 Parser Edge Cases",
+    title: "Verifica Casi Limite Parser RFC 5545",
     plannedDurationMin: 45,
     actualDurationMin: 65,
   },
@@ -105,12 +105,12 @@ const INITIAL_OBSERVATIONS: readonly DurationObservation[] = [
 const INITIAL_SEED_ICS = [
   "BEGIN:VCALENDAR",
   "VERSION:2.0",
-  "PRODID:-//Timeline-Calendar//Starter Anchors//EN",
+  "PRODID:-//Timeline-Calendar//Ancore Iniziali//IT",
   "BEGIN:VEVENT",
   "UID:release-window",
   "DTSTART;VALUE=DATE:20260316",
   "DTEND;VALUE=DATE:20260317",
-  "SUMMARY:Sprint 01 Release Freeze Window",
+  "SUMMARY:Finestra Rilascio Sprint 01",
   "END:VEVENT",
   "BEGIN:VEVENT",
   "UID:client-sync",
@@ -118,7 +118,7 @@ const INITIAL_SEED_ICS = [
   "DTEND:20260316T113000Z",
   "ORGANIZER:mailto:lead@example.com",
   "ATTENDEE:mailto:external@example.org",
-  "SUMMARY:Architecture & Integration Sync",
+  "SUMMARY:Allineamento Architettura & Integrazione",
   "END:VEVENT",
   "END:VCALENDAR",
 ].join("\r\n");
@@ -184,12 +184,12 @@ let initialBootstrapPromise: Promise<boolean> | null = null;
 const SAMPLE_READONLY_ICS = [
   "BEGIN:VCALENDAR",
   "VERSION:2.0",
-  "PRODID:-//Timeline-Calendar//Read-Only Sample Feed//EN",
+  "PRODID:-//Timeline-Calendar//Feed Demo Sola Lettura//IT",
   "BEGIN:VEVENT",
   "UID:q1-roadmap-banner@example.com",
   "DTSTART;VALUE=DATE:20260316",
   "DTEND;VALUE=DATE:20260317",
-  "SUMMARY:Q1 Platform Milestone Day",
+  "SUMMARY:Milestone Piattaforma Q1",
   "END:VEVENT",
   "BEGIN:VEVENT",
   "UID:design-review-sync@example.com",
@@ -198,19 +198,19 @@ const SAMPLE_READONLY_ICS = [
   "ORGANIZER:mailto:lead@example.com",
   "ATTENDEE:mailto:lead@example.com",
   "ATTENDEE:mailto:reviewer@example.com",
-  "SUMMARY:External Partner API",
-  "  Contract Sync",
-  "DESCRIPTION:Locked external meeting imported from read-only feed.",
+  "SUMMARY:Revisione Contratto API",
+  "  Partner Esterno",
+  "DESCRIPTION:Riunione esterna bloccata importata da feed in sola lettura.",
   "END:VEVENT",
   "BEGIN:VTODO",
   "UID:todo-verify-rls@example.com",
-  "SUMMARY:Verify Tenant RLS Isolation Queries",
-  "DESCRIPTION:Run EXPLAIN ANALYZE on app.current_tenant_id policy\\nConfirm FORCE ROW LEVEL SECURITY",
+  "SUMMARY:Verifica Query Isolamento Tenant RLS",
+  "DESCRIPTION:Esegui EXPLAIN ANALYZE sulla policy app.current_tenant_id\\nConferma FORCE ROW LEVEL SECURITY",
   "DURATION:PT40M",
   "END:VTODO",
   "BEGIN:VTODO",
   "UID:todo-audit-spdx@example.com",
-  "SUMMARY:Audit Permissive Dependency Tree",
+  "SUMMARY:Controllo Albero Licenze Permissive SPDX",
   "DURATION:PT25M",
   "END:VTODO",
   "END:VCALENDAR",
@@ -610,7 +610,7 @@ export function App({ initialState }: AppProps = {}) {
           }}
         >
           <span style={{ fontSize: 12, letterSpacing: 1, color: "#8b949e" }}>
-            PLAY MODE (EXECUTING) — TIMELINE HIDDEN
+            MODALITÀ ESECUZIONE — TIMELINE NASCOSTA
           </span>
           <div style={{ display: "flex", gap: 8 }}>
             <button
@@ -619,14 +619,14 @@ export function App({ initialState }: AppProps = {}) {
               onClick={() => dispatch({ type: "UNDO" })}
               style={state.canUndo ? secondaryBtnStyle : disabledBtnStyle}
             >
-              Undo
+              Annulla
             </button>
             <button
               type="button"
               onClick={() => dispatch({ type: "EXIT_PLAY_MODE" })}
               style={secondaryBtnStyle}
             >
-              Return to Edit Mode
+              Torna al Montaggio
             </button>
           </div>
         </header>
@@ -641,7 +641,7 @@ export function App({ initialState }: AppProps = {}) {
           }}
         >
           <div style={{ fontSize: 13, color: "#8b949e" }}>
-            Active Window: {formatTimecodeMin(activeSlice.startMin)} –{" "}
+            Finestra Attiva: {formatTimecodeMin(activeSlice.startMin)} –{" "}
             {formatTimecodeMin(activeSlice.endMin)} ({activeSlice.durationMin}m)
           </div>
           <h1 style={{ margin: "8px 0 16px", fontSize: 24 }}>{activeTask.title}</h1>
@@ -656,14 +656,14 @@ export function App({ initialState }: AppProps = {}) {
             }}
           >
             <div style={{ fontSize: 11, color: "#7ee787", textTransform: "uppercase" }}>
-              First Frame (Immediate Physical Step)
+              Primo Frame (Azione Fisica Immediata)
             </div>
             <div style={{ marginTop: 4, fontSize: 15 }}>{activeTask.firstFrame}</div>
           </div>
 
           <div
             role="progressbar"
-            aria-label="Silent Spatial Progress"
+            aria-label="Avanzamento Spaziale Silenzioso"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(elapsedRatio * 100)}
@@ -690,7 +690,7 @@ export function App({ initialState }: AppProps = {}) {
               onClick={() => dispatch({ type: "PUSH_RIPPLE_15M" })}
               style={primaryBtnStyle}
             >
-              +15m Push Ripple
+              +15m Spingi (Ripple)
             </button>
             <button
               type="button"
@@ -702,14 +702,14 @@ export function App({ initialState }: AppProps = {}) {
               }
               style={secondaryBtnStyle}
             >
-              Complete Early (Pull Ripple)
+              Completato Prima (Recupera)
             </button>
             <button
               type="button"
               onClick={() => dispatch({ type: "MICRO_SLICE_5M" })}
               style={secondaryBtnStyle}
             >
-              Micro-Slice 5m
+              Micro-Taglio 5m
             </button>
           </div>
         </section>
@@ -754,7 +754,7 @@ export function App({ initialState }: AppProps = {}) {
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <h1 style={{ margin: 0, fontSize: 20 }}>
-              Timeline-Calendar — 1D Magnetic Storyline (Edit Mode)
+              Timeline-Calendar — Timeline Magnetica 1D (Modalità Montaggio)
             </h1>
             <span
               style={{
@@ -767,20 +767,20 @@ export function App({ initialState }: AppProps = {}) {
               }}
             >
               {syncStatus === "SYNCED"
-                ? "Encrypted Workspace Synced"
+                ? "Workspace Cifrato Sincronizzato"
                 : syncStatus === "SYNCING"
-                  ? "Background Sync..."
-                  : "Offline-First Local Engine"}
+                  ? "Sincronizzazione..."
+                  : "Motore Locale Offline-First"}
             </span>
           </div>
           <div style={{ fontSize: 13, color: "#8b949e", marginTop: 4 }}>
-            Day {state.dayDate} ({formatTimecodeMin(state.dayInPointMin)} –{" "}
-            {formatTimecodeMin(state.dayOutPointMin)}) | Reference Header:{" "}
-            {referenceBannerTitles.join(", ") || "None"}
+            Giornata {state.dayDate} ({formatTimecodeMin(state.dayInPointMin)} –{" "}
+            {formatTimecodeMin(state.dayOutPointMin)}) | Intestazione Rif.:{" "}
+            {referenceBannerTitles.join(", ") || "Nessuna"}
           </div>
           <div style={{ fontSize: 11, color: "#6e7681", marginTop: 3 }}>
-            Shortcuts: [Space] Play/Edit • [Ctrl/Cmd+Z] Undo • [Ctrl/Cmd+Shift+Z] Redo • [+] +15m •
-            [M] Micro-Slice 5m
+            Scorciatoie: [Spazio] Esecuzione/Montaggio • [Ctrl/Cmd+Z] Annulla • [Ctrl/Cmd+Shift+Z]
+            Ripeti • [+] +15m • [M] Micro-Taglio 5m
           </div>
         </div>
 
@@ -790,32 +790,32 @@ export function App({ initialState }: AppProps = {}) {
             disabled={!state.canUndo}
             onClick={() => dispatch({ type: "UNDO" })}
             style={state.canUndo ? secondaryBtnStyle : disabledBtnStyle}
-            title="Undo last timeline action (Ctrl/Cmd+Z)"
+            title="Annulla ultima azione sulla timeline (Ctrl/Cmd+Z)"
           >
-            Undo
+            Annulla
           </button>
           <button
             type="button"
             disabled={!state.canRedo}
             onClick={() => dispatch({ type: "REDO" })}
             style={state.canRedo ? secondaryBtnStyle : disabledBtnStyle}
-            title="Redo timeline action (Ctrl/Cmd+Shift+Z)"
+            title="Ripeti azione sulla timeline (Ctrl/Cmd+Shift+Z)"
           >
-            Redo
+            Ripeti
           </button>
           <button
             type="button"
             onClick={() => dispatch({ type: "PUSH_RIPPLE_15M" })}
             style={secondaryBtnStyle}
           >
-            +15m Active Block
+            +15m Blocco Attivo
           </button>
           <button
             type="button"
             onClick={() => dispatch({ type: "MICRO_SLICE_5M" })}
             style={secondaryBtnStyle}
           >
-            Micro-Slice 5m
+            Micro-Taglio 5m
           </button>
           <button
             type="button"
@@ -823,7 +823,7 @@ export function App({ initialState }: AppProps = {}) {
             onClick={() => dispatch({ type: "ENTER_PLAY_MODE" })}
             style={state.layout.scheduledSlices.length > 0 ? primaryBtnStyle : disabledBtnStyle}
           >
-            Enter Play Mode
+            Avvia Esecuzione
           </button>
         </div>
       </header>
@@ -844,20 +844,20 @@ export function App({ initialState }: AppProps = {}) {
         }}
       >
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ fontSize: 12, color: "#8b949e" }}>Surface:</span>
+          <span style={{ fontSize: 12, color: "#8b949e" }}>Vista:</span>
           <button
             type="button"
             onClick={() => dispatch({ type: "SET_VIEW_LAYOUT", viewLayout: "DESKTOP_HORIZONTAL" })}
             style={!isMobileVertical ? activeChipBtnStyle : secondaryBtnStyle}
           >
-            Desktop Horizontal NLE
+            Desktop Orizzontale NLE
           </button>
           <button
             type="button"
             onClick={() => dispatch({ type: "SET_VIEW_LAYOUT", viewLayout: "MOBILE_VERTICAL" })}
             style={isMobileVertical ? activeChipBtnStyle : secondaryBtnStyle}
           >
-            Mobile 1-Thumb Vertical
+            Mobile Verticale 1-Pollice
           </button>
 
           {isMobileVertical && (
@@ -866,8 +866,8 @@ export function App({ initialState }: AppProps = {}) {
               {(
                 [
                   { preset: "FOCUS_2H", label: "Focus 2h" },
-                  { preset: "WORKDAY_8H", label: "Workday 8h" },
-                  { preset: "FULL_DAY", label: "Full Day" },
+                  { preset: "WORKDAY_8H", label: "Giornata 8h" },
+                  { preset: "FULL_DAY", label: "Giornata Intera" },
                 ] as const satisfies readonly {
                   readonly preset: MobileZoomPreset;
                   readonly label: string;
@@ -899,7 +899,7 @@ export function App({ initialState }: AppProps = {}) {
             onClick={() => fileInputRef.current?.click()}
             style={secondaryBtnStyle}
           >
-            Import .ics File
+            Importa File .ics
           </button>
           <button
             type="button"
@@ -912,7 +912,7 @@ export function App({ initialState }: AppProps = {}) {
             }
             style={secondaryBtnStyle}
           >
-            Load Sample .ics Feed
+            Carica Feed .ics Demo
           </button>
         </div>
       </section>
@@ -940,14 +940,14 @@ export function App({ initialState }: AppProps = {}) {
         >
           <span>
             {isMobileVertical
-              ? `1-Thumb Vertical Window: ${formatTimecodeMin(visibleWindow.windowStartMin)} – ${formatTimecodeMin(visibleWindow.windowEndMin)} (drag vertically to skim playhead)`
-              : "1D Proportional Spatial Timeline (click or drag across ruler/tracks to skim playhead)"}
+              ? `Finestra Verticale 1-Pollice: ${formatTimecodeMin(visibleWindow.windowStartMin)} – ${formatTimecodeMin(visibleWindow.windowEndMin)} (trascina in verticale per spostare il playhead)`
+              : "Timeline Spaziale Proporzionale 1D (clicca o trascina su righello/tracce per fare skimming col playhead)"}
           </span>
           {state.ghostPreviewClipId !== null && (
             <span style={{ color: "#a5d6ff" }}>
               {state.ghostOverflowItem !== null && state.ghostSlices.length === 0
-                ? `Inline Preview: Alternate policy moves ${state.ghostOverflowItem.remainingDurationMin}m to End-of-Day Overflow`
-                : "Inline Ghost Preview: Dashed outline shows alternate Split Policy placement"}
+                ? `Anteprima Inline: la regola alternativa sposta ${state.ghostOverflowItem.remainingDurationMin}m nel Cassetto Fine Giornata`
+                : "Anteprima Ghost Inline: il contorno tratteggiato mostra la posizione con la regola di taglio alternativa"}
             </span>
           )}
         </div>
@@ -996,7 +996,7 @@ export function App({ initialState }: AppProps = {}) {
             <>
               {timedAnchors.length > 1 && (
                 <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <span>Anchor:</span>
+                  <span>Ancora:</span>
                   <select
                     value={activeAnchor.id}
                     onChange={(e) => setSelectedAnchorId(e.target.value)}
@@ -1013,7 +1013,7 @@ export function App({ initialState }: AppProps = {}) {
               )}
 
               <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span>J-Buffer Pre ({activeAnchor.preBufferMin}m):</span>
+                <span>Cuscinetto J Pre ({activeAnchor.preBufferMin}m):</span>
                 <input
                   type="range"
                   min={0}
@@ -1032,7 +1032,7 @@ export function App({ initialState }: AppProps = {}) {
               </label>
 
               <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span>L-Buffer Post ({activeAnchor.postBufferMin}m):</span>
+                <span>Cuscinetto L Post ({activeAnchor.postBufferMin}m):</span>
                 <input
                   type="range"
                   min={0}
@@ -1065,19 +1065,21 @@ export function App({ initialState }: AppProps = {}) {
         }}
       >
         <h2 style={{ margin: "0 0 12px", fontSize: 15 }}>
-          1D Primary Magnetic Storyline ({state.storyline.length} blocks)
+          Storyline Magnetica Primaria 1D ({state.storyline.length} blocchi)
         </h2>
         {state.storyline.length === 0 ? (
           <p style={{ margin: 0, fontSize: 13, color: "#8b949e" }}>
-            Storyline is clear. Promote an item from the Uncut Media Pool below to assemble your
-            sequence.
+            La storyline è vuota. Inserisci un blocco dal Cassetto Media Pool qui sotto per montare
+            la giornata.
           </p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {state.storyline.map((clip, index) => {
               const scheduledWindows = slicesByClipId.get(clip.id) ?? [];
-              const policyLabel = clip.splitPolicy === "AUTO_SPLIT" ? "Auto-Split" : "Jump-Over";
-              const alternateLabel = clip.splitPolicy === "AUTO_SPLIT" ? "Jump-Over" : "Auto-Split";
+              const policyLabel =
+                clip.splitPolicy === "AUTO_SPLIT" ? "Auto-Split" : "Salta Ostacolo";
+              const alternateLabel =
+                clip.splitPolicy === "AUTO_SPLIT" ? "Salta Ostacolo" : "Auto-Split";
 
               return (
                 <div
@@ -1105,12 +1107,12 @@ export function App({ initialState }: AppProps = {}) {
                       </span>
                     </div>
                     <div style={{ fontSize: 12, color: "#8b949e", marginTop: 2 }}>
-                      First Frame: {clip.firstFrame}
+                      Primo Frame: {clip.firstFrame}
                     </div>
                     <div style={{ fontSize: 12, color: "#79c0ff", marginTop: 3 }}>
                       {scheduledWindows.length > 0
-                        ? `Scheduled: ${scheduledWindows.join(" + ")}`
-                        : "Held in End-of-Day Overflow Pool"}
+                        ? `Pianificato: ${scheduledWindows.join(" + ")}`
+                        : "Nel Cassetto Fine Giornata"}
                     </div>
                   </div>
 
@@ -1129,16 +1131,16 @@ export function App({ initialState }: AppProps = {}) {
                         dispatch({ type: "TOGGLE_CLIP_SPLIT_POLICY", clipId: clip.id })
                       }
                       style={secondaryBtnStyle}
-                      title={`Hover to preview ${alternateLabel} inline on 1D Storyline; click to toggle`}
+                      title={`Passa il mouse per l'anteprima inline di "${alternateLabel}"; clicca per cambiare`}
                     >
-                      Policy: {policyLabel}
+                      Regola: {policyLabel}
                     </button>
                     <button
                       type="button"
                       onClick={() => dispatch({ type: "RETURN_CLIP_TO_POOL", clipId: clip.id })}
                       style={secondaryBtnStyle}
                     >
-                      Return to Pool
+                      Rimanda nel Pool
                     </button>
                   </div>
                 </div>
@@ -1166,7 +1168,7 @@ export function App({ initialState }: AppProps = {}) {
             border: "1px solid #30363d",
           }}
         >
-          <h2 style={{ margin: "0 0 12px", fontSize: 15 }}>Uncut Media Pool</h2>
+          <h2 style={{ margin: "0 0 12px", fontSize: 15 }}>Cassetto Media Pool (Non Montati)</h2>
 
           <form
             onSubmit={handleAddMediaPoolItem}
@@ -1181,23 +1183,23 @@ export function App({ initialState }: AppProps = {}) {
           >
             <input
               type="text"
-              placeholder="Block title (e.g., Schema Migration Check)"
+              placeholder="Titolo blocco (es. Revisione Migrazione Schema)"
               value={draftTitle}
               onChange={(e) => setDraftTitle(e.target.value)}
               style={inputFieldStyle}
-              aria-label="New block title"
+              aria-label="Titolo nuovo blocco"
             />
             <input
               type="text"
-              placeholder="First Frame (concrete first physical step)"
+              placeholder="Primo Frame (prima azione fisica concreta)"
               value={draftFirstFrame}
               onChange={(e) => setDraftFirstFrame(e.target.value)}
               style={inputFieldStyle}
-              aria-label="First Frame physical step"
+              aria-label="Primo Frame azione fisica"
             />
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
-                <span>Target Duration (min):</span>
+                <span>Durata Target (min):</span>
                 <input
                   type="number"
                   min={5}
@@ -1209,7 +1211,7 @@ export function App({ initialState }: AppProps = {}) {
                 />
               </label>
               <button type="submit" style={primaryBtnStyle}>
-                Add to Media Pool
+                Aggiungi al Media Pool
               </button>
             </div>
 
@@ -1240,7 +1242,7 @@ export function App({ initialState }: AppProps = {}) {
                     fontSize: 11,
                   }}
                 >
-                  Apply {durationMirrorEstimate.observedAverageMin}m
+                  Applica {durationMirrorEstimate.observedAverageMin}m
                 </button>
               </div>
             )}
@@ -1248,7 +1250,7 @@ export function App({ initialState }: AppProps = {}) {
 
           {state.mediaPool.length === 0 ? (
             <p style={{ margin: 0, fontSize: 13, color: "#8b949e" }}>
-              No uncut blocks waiting in Media Pool.
+              Nessun blocco in attesa nel Cassetto Media Pool.
             </p>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -1274,7 +1276,7 @@ export function App({ initialState }: AppProps = {}) {
                       </span>
                     </div>
                     <div style={{ fontSize: 11, color: "#8b949e", marginTop: 2 }}>
-                      First Frame: {item.firstFrame}
+                      Primo Frame: {item.firstFrame}
                     </div>
                   </div>
                   <button
@@ -1282,7 +1284,7 @@ export function App({ initialState }: AppProps = {}) {
                     onClick={() => dispatch({ type: "SCHEDULE_POOL_ITEM", poolItemId: item.id })}
                     style={secondaryBtnStyle}
                   >
-                    Schedule
+                    Inserisci
                   </button>
                 </div>
               ))}
@@ -1300,19 +1302,20 @@ export function App({ initialState }: AppProps = {}) {
           }}
         >
           <h2 style={{ margin: "0 0 10px", fontSize: 15 }}>
-            End-of-Day Overflow Pool (Held for Next Morning Assembly)
+            Cassetto Fine Giornata (Pronti per il Montaggio di Domani)
           </h2>
           {state.layout.overflowPool.length === 0 ? (
             <p style={{ margin: 0, fontSize: 13, color: "#8b949e" }}>
-              All storyline blocks fit within {formatTimecodeMin(state.dayOutPointMin)}.
+              Tutti i blocchi della storyline rientrano entro le{" "}
+              {formatTimecodeMin(state.dayOutPointMin)}.
             </p>
           ) : (
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>
               {state.layout.overflowPool.map((ov) => (
                 <li key={ov.clipId} style={{ color: "#c9d1d9" }}>
                   <strong>{tasksById.get(ov.clipId)?.title ?? ov.clipId}</strong>:{" "}
-                  {ov.remainingDurationMin}m held neutrally for next morning assembly
-                  {ov.hadPartialSchedule ? " (remaining slice)" : ""}
+                  {ov.remainingDurationMin}m conservati per il montaggio di domani
+                  {ov.hadPartialSchedule ? " (quota residua)" : ""}
                 </li>
               ))}
             </ul>
@@ -1330,7 +1333,7 @@ export function App({ initialState }: AppProps = {}) {
                 color: "#8b949e",
               }}
             >
-              Feed Notes: {state.lastImportWarnings.join(" | ")}
+              Note Feed: {state.lastImportWarnings.join(" | ")}
             </div>
           )}
         </div>

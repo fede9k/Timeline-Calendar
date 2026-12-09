@@ -281,7 +281,7 @@ func TestICSImportBufferPreservationAndHardLockedAnchorGuard(t *testing.T) {
 	if snap.MediaPool[0].FirstFrame != "Open docs/API.md in editor" || snap.MediaPool[0].DurationMin != 50 {
 		t.Fatalf("unexpected VTODO #1 projection: %+v", snap.MediaPool[0])
 	}
-	if snap.MediaPool[1].FirstFrame != "Open item and take first concrete step" || snap.MediaPool[1].DurationMin != 30 {
+	if snap.MediaPool[1].FirstFrame != "Apri l'elemento ed esegui il primo passo concreto" || snap.MediaPool[1].DurationMin != 30 {
 		t.Fatalf("unexpected VTODO #2 default firstFrame/duration: %+v", snap.MediaPool[1])
 	}
 
