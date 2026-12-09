@@ -49,7 +49,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           httpapi.NewHandlerWithDeps(cipherSvc, store),
+		Handler:           withAccessLog(logger, httpapi.NewHandlerWithDeps(cipherSvc, store)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -103,4 +103,35 @@ func loadOrGenerateMasterKEK(rawHex string) ([]byte, bool, error) {
 		return nil, false, errors.New("csprng read failure while generating master KEK")
 	}
 	return ephemeralKEK, true, nil
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func withAccessLog(logger *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		defer func() {
+			if recErr := recover(); recErr != nil {
+				logger.Error("http handler panic", "method", r.Method, "path", r.URL.Path, "panic", recErr)
+				http.Error(rec, `{"error":"internal server error"}`, http.StatusInternalServerError)
+			}
+			logger.Info(
+				"http_request",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", rec.status,
+				"duration_us", time.Since(start).Microseconds(),
+			)
+		}()
+		next.ServeHTTP(rec, r)
+	})
 }
