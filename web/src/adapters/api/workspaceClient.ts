@@ -2,6 +2,7 @@ import type { MediaPoolItem, SessionAnchor, StorylineTask } from "../../domain/s
 import type { SolveOutput, SplitPolicy } from "../../domain/solver";
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 3000;
+const TRANSIENT_PROXY_RETRY_DELAY_MS = 120;
 const UUID_V4_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type BackendSyncStatus = "LOCAL_FIRST" | "SYNCED" | "SYNCING";
@@ -158,35 +159,54 @@ async function requestJson<T>(
   url: string,
   init: RequestInit,
   timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS,
+  maxRetries: number = 1,
 ): Promise<ApiSyncResult<T>> {
   if (typeof fetch !== "function") {
     return { ok: false, offline: true, status: null };
   }
 
-  const controller = new AbortController();
-  const timerId = setTimeout(() => {
-    controller.abort();
-  }, timeoutMs);
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    const controller = new AbortController();
+    const timerId = setTimeout(() => {
+      controller.abort();
+    }, timeoutMs);
 
-  try {
-    const response = await fetch(url, {
-      ...init,
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      return {
-        ok: false,
-        offline: response.status >= 502 || response.status === 404,
-        status: response.status,
-      };
+    try {
+      const response = await fetch(url, {
+        ...init,
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        if (response.status >= 500 && attempt < maxRetries) {
+          await delayMs(TRANSIENT_PROXY_RETRY_DELAY_MS);
+          continue;
+        }
+        return {
+          ok: false,
+          offline: response.status >= 502 || response.status === 404,
+          status: response.status,
+        };
+      }
+      const payload = (await response.json()) as T;
+      return { ok: true, data: payload };
+    } catch {
+      if (attempt < maxRetries) {
+        await delayMs(TRANSIENT_PROXY_RETRY_DELAY_MS);
+        continue;
+      }
+      return { ok: false, offline: true, status: null };
+    } finally {
+      clearTimeout(timerId);
     }
-    const payload = (await response.json()) as T;
-    return { ok: true, data: payload };
-  } catch {
-    return { ok: false, offline: true, status: null };
-  } finally {
-    clearTimeout(timerId);
   }
+
+  return { ok: false, offline: true, status: null };
+}
+
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 function formatUuidBytes(bytes: Uint8Array): string {

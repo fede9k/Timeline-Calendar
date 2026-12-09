@@ -958,7 +958,10 @@ export function App({ initialState }: AppProps = {}) {
     .map((anc) => anc.title ?? anc.id);
 
   const setDesktopZoomCentered = (targetSpanMin: number): void => {
-    const center = Math.max(0, state.playheadMin);
+    const isFullWeek = state.viewportSpanMin >= state.horizonDays * MINUTES_PER_DAY;
+    const center = isFullWeek
+      ? Math.max(0, state.playheadMin)
+      : Math.round((visibleWindow.windowStartMin + visibleWindow.windowEndMin) / 2);
     const desiredStart = Math.round(center - targetSpanMin / 2);
     dispatch({
       type: "SET_VIEWPORT_WINDOW",
@@ -1314,22 +1317,28 @@ export function App({ initialState }: AppProps = {}) {
             {Array.from({ length: state.horizonDays }, (_, idx) => {
               const dayStart = idx * MINUTES_PER_DAY;
               const dayEnd = (idx + 1) * MINUTES_PER_DAY;
-              const playheadInDay = state.playheadMin >= dayStart && state.playheadMin < dayEnd;
+              const isFullWeek = state.viewportSpanMin >= state.horizonDays * MINUTES_PER_DAY;
+              const viewCenter = (visibleWindow.windowStartMin + visibleWindow.windowEndMin) / 2;
+              const isChipHighlighted = isFullWeek
+                ? state.playheadMin >= dayStart && state.playheadMin < dayEnd
+                : viewCenter >= dayStart && viewCenter < dayEnd;
               return (
                 <button
                   key={idx}
                   type="button"
                   onClick={() => {
-                    dispatch({
-                      type: "SCRUB_PLAYHEAD",
-                      playheadMin: dayStart + DEFAULT_DAILY_IN_MIN,
-                    });
-                    if (state.viewportSpanMin < state.horizonDays * MINUTES_PER_DAY) {
+                    if (isFullWeek) {
+                      dispatch({
+                        type: "FOCUS_WEEK_DAY",
+                        dayOffset: idx,
+                        zoomSpanMin: MINUTES_PER_DAY,
+                      });
+                    } else {
                       dispatch({ type: "FOCUS_WEEK_DAY", dayOffset: idx });
                     }
                   }}
-                  style={playheadInDay ? activeSubtleChipStyle : compactChipStyle}
-                  title="Sposta Playhead alle 09:00 di questo giorno e centra l'inquadratura"
+                  style={isChipHighlighted ? activeSubtleChipStyle : compactChipStyle}
+                  title="Inquadra questo giorno nella lente NLE (senza spostare il Playhead)"
                 >
                   {formatDayHeaderItalian(state.dayDate, idx)}
                 </button>

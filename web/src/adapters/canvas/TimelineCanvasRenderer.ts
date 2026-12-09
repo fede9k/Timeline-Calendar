@@ -330,7 +330,12 @@ function renderDesktopHorizontalStrip(
       }
     }
   } else {
-    // Adaptive clock markers inside each visible day without overlapping Day Headers
+    // Adaptive clock markers inside each visible day with mechanical anti-overlap guard
+    // against Day Headers ("LUN 16/03" .. "DOM 22/03") and compressed night ticks.
+    const DAY_HEADER_RESERVED_PX = 76;
+    const CLOCK_LABEL_WIDTH_PX = 33;
+    const MIN_LABEL_GAP_PX = 6;
+
     const clockStep =
       windowSpanMin > 4320 ? 300 : windowSpanMin > 1800 ? 180 : windowSpanMin > 720 ? 60 : 30;
     for (let d = 0; d < horizonDays; d += 1) {
@@ -338,6 +343,11 @@ function renderDesktopHorizontalStrip(
       if (dayBase + MINUTES_PER_DAY <= windowStartMin || dayBase >= windowEndMin) {
         continue;
       }
+      const dayStartX = minToX(dayBase);
+      const dayEndX = minToX(dayBase + MINUTES_PER_DAY);
+      const dayPx = dayEndX - dayStartX;
+      let lastLabelRightX = dayPx >= 42 ? dayStartX + DAY_HEADER_RESERVED_PX : dayStartX;
+
       const ticks =
         clockStep === 300
           ? [540, 840, 1140] // 09:00, 14:00, 19:00 in full 7-day overview
@@ -358,10 +368,15 @@ function renderDesktopHorizontalStrip(
           ctx.lineTo(x, bottomY);
           ctx.stroke();
 
-          const dayPx = minToX(dayBase + MINUTES_PER_DAY) - minToX(dayBase);
-          if (dayPx >= 115 && (offset === 540 || dayPx >= 175)) {
+          const labelX = x + 3;
+          if (
+            dayPx >= 115 &&
+            labelX >= lastLabelRightX + MIN_LABEL_GAP_PX &&
+            labelX + CLOCK_LABEL_WIDTH_PX <= dayEndX - 3
+          ) {
             ctx.fillStyle = "#7d8590";
-            ctx.fillText(formatClockOnlyMin(offset), x + 2, rulerTopY + 13);
+            ctx.fillText(formatClockOnlyMin(offset), labelX, rulerTopY + 13);
+            lastLabelRightX = labelX + CLOCK_LABEL_WIDTH_PX;
           }
         }
       } else {
@@ -378,8 +393,15 @@ function renderDesktopHorizontalStrip(
           ctx.lineTo(x, bottomY);
           ctx.stroke();
           if (isHour && offset > 0) {
-            ctx.fillStyle = "#8b949e";
-            ctx.fillText(formatClockOnlyMin(offset), x + 3, rulerTopY + 13);
+            const labelX = x + 3;
+            if (
+              labelX >= lastLabelRightX + MIN_LABEL_GAP_PX &&
+              labelX + CLOCK_LABEL_WIDTH_PX <= dayEndX - 3
+            ) {
+              ctx.fillStyle = "#8b949e";
+              ctx.fillText(formatClockOnlyMin(offset), labelX, rulerTopY + 13);
+              lastLabelRightX = labelX + CLOCK_LABEL_WIDTH_PX;
+            }
           }
         }
       }

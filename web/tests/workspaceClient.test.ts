@@ -73,4 +73,42 @@ describe("Workspace Background Sync Client (UUID v4 & Offline-First Degradation)
       globalThis.fetch = originalFetch;
     }
   });
+
+  it("recovers transparently from a single transient proxy reset (ECONNRESET / 502) on retry", async () => {
+    const originalFetch = globalThis.fetch;
+    let attempts = 0;
+    const mockSnapshot = {
+      revision: 1,
+      dayInPointMin: 0,
+      dayOutPointMin: 10080,
+      playheadMin: 540,
+      anchors: [],
+      storyline: [],
+      mediaPool: [],
+      layout: { scheduledSlices: [], overflow: [] },
+    };
+    globalThis.fetch = (async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return new Response("Bad Gateway (ECONNRESET)", { status: 502 });
+      }
+      return new Response(JSON.stringify(mockSnapshot), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+    try {
+      const result = await probeWorkspaceSnapshot(
+        "2026-03-16",
+        "11111111-2222-4333-8444-555555555555",
+      );
+      expect(attempts).toBe(2);
+      expect(result).toEqual({
+        ok: true,
+        data: mockSnapshot,
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });
