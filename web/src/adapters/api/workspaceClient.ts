@@ -159,7 +159,7 @@ async function requestJson<T>(
   url: string,
   init: RequestInit,
   timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS,
-  maxRetries: number = 1,
+  maxRetries: number = 2,
 ): Promise<ApiSyncResult<T>> {
   if (typeof fetch !== "function") {
     return { ok: false, offline: true, status: null };
