@@ -52,8 +52,13 @@ type ParsedTemporalValue =
       readonly isoDate: string;
     };
 
-export function parseICSFeed(rawIcs: string, requestedTargetDate?: string): ParsedICSFeedResult {
+export function parseICSFeed(
+  rawIcs: string,
+  requestedTargetDate?: string,
+  horizonDays: number = 1,
+): ParsedICSFeedResult {
   const warnings: string[] = [];
+  const safeHorizonDays = Math.max(1, Math.min(14, Math.trunc(horizonDays)));
 
   if (rawIcs.length > MAX_ICS_CHARS) {
     return {
@@ -132,8 +137,10 @@ export function parseICSFeed(rawIcs: string, requestedTargetDate?: string): Pars
     targetDate = FALLBACK_TARGET_DATE;
   }
 
+  const horizonEndEpochDay = targetEpochDay + safeHorizonDays;
   const dayStartEpochMin = targetEpochDay * 1440;
-  const dayEndEpochMin = dayStartEpochMin + 1440;
+  const dayEndEpochMin = dayStartEpochMin + safeHorizonDays * 1440;
+  const totalHorizonMin = safeHorizonDays * 1440;
   const anchors: ImportedAnchor[] = [];
   const usedAnchorIds = new Set<string>();
   const nextAnchorSuffix = new Map<string, number>();
@@ -145,7 +152,7 @@ export function parseICSFeed(rawIcs: string, requestedTargetDate?: string): Pars
       if (startDay === undefined || endDay === undefined) {
         continue;
       }
-      if (targetEpochDay < startDay || targetEpochDay >= endDay) {
+      if (endDay <= targetEpochDay || startDay >= horizonEndEpochDay) {
         continue;
       }
       const anchorClass = classifyRFC5545Item({
@@ -156,11 +163,20 @@ export function parseICSFeed(rawIcs: string, requestedTargetDate?: string): Pars
         sourceReadonly: true,
       });
       const id = disambiguateId(ev.uid, usedAnchorIds, nextAnchorSuffix);
+      const relStartMin =
+        safeHorizonDays === 1 ? 0 : Math.max(0, (startDay - targetEpochDay) * 1440);
+      const relEndMin =
+        safeHorizonDays === 1
+          ? 1440
+          : Math.min(
+              totalHorizonMin,
+              Math.max(relStartMin + 1440, (endDay - targetEpochDay) * 1440),
+            );
       anchors.push({
         id,
         class: anchorClass,
-        startMin: 0,
-        endMin: 1440,
+        startMin: relStartMin,
+        endMin: relEndMin,
         preBufferMin: 0,
         postBufferMin: 0,
         isAllDay: true,
@@ -187,7 +203,9 @@ export function parseICSFeed(rawIcs: string, requestedTargetDate?: string): Pars
     }
 
     const clampedStart = Math.max(0, startEpochMin - dayStartEpochMin);
-    const clampedEnd = isPointEvent ? clampedStart : Math.min(1440, endEpochMin - dayStartEpochMin);
+    const clampedEnd = isPointEvent
+      ? clampedStart
+      : Math.min(totalHorizonMin, endEpochMin - dayStartEpochMin);
 
     const anchorClass = classifyRFC5545Item({
       componentType: "VEVENT",

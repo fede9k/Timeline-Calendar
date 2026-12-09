@@ -159,4 +159,30 @@ describe("Proportional HTML5 Canvas 2D Dual-Orientation Renderer", () => {
       .map((entry) => String(entry.args[0]));
     expect(texts.some((t) => t.includes("Focus 2h (09:00-11:00)"))).toBe(true);
   });
+
+  it("renders 7-day continuous week with FCPX Navigator Minimap and LUN..DOM headers", () => {
+    const { canvas, ops } = createMockCanvas(1080);
+
+    renderProportionalTimelineCanvas(canvas, {
+      dayDate: "2026-03-16",
+      horizonDays: 7,
+      dayInPointMin: 540,
+      dayOutPointMin: 6 * 1440 + 1140,
+      playheadMin: 540,
+      viewportStartMin: 0,
+      viewportSpanMin: 7 * 1440,
+      compressNightHours: true,
+      anchors,
+      scheduledSlices: splitSlices,
+      tasksById,
+      viewLayout: "DESKTOP_HORIZONTAL",
+    });
+
+    const texts = ops
+      .filter((entry) => entry.op === "fillText")
+      .map((entry) => String(entry.args[0]));
+    expect(texts.some((t) => t.includes("LUN 16/03"))).toBe(true);
+    expect(texts.some((t) => t.includes("GIO 19/03"))).toBe(true);
+    expect(texts.some((t) => t.includes("DOM 22/03"))).toBe(true);
+  });
 });

@@ -319,6 +319,95 @@
         ],
         "overflowPool": []
       }
+    },
+    {
+      "name": "case_07_continuous_week_night_spillover_and_earliest_day_offset",
+      "input": {
+        "dayInPointMin": 540,
+        "dayOutPointMin": 4020,
+        "playheadMin": 1080,
+        "anchors": [
+          {
+            "id": "mon-night-offhours",
+            "class": "HARD_LOCKED_ANCHOR",
+            "startMin": 1140,
+            "endMin": 1980,
+            "preBufferMin": 0,
+            "postBufferMin": 0,
+            "isAllDay": false,
+            "isTransparent": false
+          },
+          {
+            "id": "tue-standup",
+            "class": "HARD_LOCKED_ANCHOR",
+            "startMin": 2010,
+            "endMin": 2040,
+            "preBufferMin": 0,
+            "postBufferMin": 5,
+            "isAllDay": false,
+            "isTransparent": false
+          },
+          {
+            "id": "tue-night-offhours",
+            "class": "HARD_LOCKED_ANCHOR",
+            "startMin": 2580,
+            "endMin": 3420,
+            "preBufferMin": 0,
+            "postBufferMin": 0,
+            "isAllDay": false,
+            "isTransparent": false
+          }
+        ],
+        "clips": [
+          {
+            "id": "mon-spillover-task",
+            "targetDurationMin": 105,
+            "minViableSliceMin": 15,
+            "splitPolicy": "AUTO_SPLIT"
+          },
+          {
+            "id": "wed-scheduled-task",
+            "targetDurationMin": 60,
+            "minViableSliceMin": 15,
+            "splitPolicy": "AUTO_SPLIT",
+            "earliestStartMin": 3420
+          }
+        ]
+      },
+      "expected": {
+        "referenceHeaderIds": [],
+        "scheduledSlices": [
+          {
+            "clipId": "mon-spillover-task",
+            "sliceIndex": 0,
+            "startMin": 1080,
+            "endMin": 1140,
+            "durationMin": 60
+          },
+          {
+            "clipId": "mon-spillover-task",
+            "sliceIndex": 1,
+            "startMin": 1980,
+            "endMin": 2010,
+            "durationMin": 30
+          },
+          {
+            "clipId": "mon-spillover-task",
+            "sliceIndex": 2,
+            "startMin": 2045,
+            "endMin": 2060,
+            "durationMin": 15
+          },
+          {
+            "clipId": "wed-scheduled-task",
+            "sliceIndex": 0,
+            "startMin": 3420,
+            "endMin": 3480,
+            "durationMin": 60
+          }
+        ],
+        "overflowPool": []
+      }
     }
   ]
 }

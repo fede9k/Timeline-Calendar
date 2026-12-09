@@ -26,7 +26,8 @@ export type WorkspaceCommandType =
   | "MICRO_SLICE_5M"
   | "SET_SPLIT_POLICY"
   | "ADJUST_ANCHOR_BUFFER"
-  | "SCRUB_PLAYHEAD";
+  | "SCRUB_PLAYHEAD"
+  | "CONFIGURE_HORIZON";
 
 export interface WorkspaceCommandRequest {
   readonly commandId: string;
@@ -37,6 +38,8 @@ export interface WorkspaceCommandRequest {
   readonly firstFrame?: string;
   readonly durationMin?: number;
   readonly minViableSliceMin?: number;
+  readonly earliestStartMin?: number;
+  readonly horizonDays?: number;
   readonly poolItemId?: string;
   readonly clipId?: string;
   readonly splitPolicy?: SplitPolicy;

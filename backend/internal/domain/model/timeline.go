@@ -76,6 +76,7 @@ type StorylineClip struct {
 	TargetDurationMin int64       `json:"targetDurationMin"`
 	MinViableSliceMin int64       `json:"minViableSliceMin"`
 	SplitPolicy       SplitPolicy `json:"splitPolicy"`
+	EarliestStartMin  int64       `json:"earliestStartMin,omitempty"`
 }
 
 // ScheduledSlice is a materialized time segment assigned to a storyline clip.

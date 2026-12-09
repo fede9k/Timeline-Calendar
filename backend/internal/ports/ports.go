@@ -75,6 +75,7 @@ const (
 	CommandAdjustAnchorBuffer  CommandType = "ADJUST_ANCHOR_BUFFER"
 	CommandRippleAnchor        CommandType = "RIPPLE_ANCHOR"
 	CommandScrubPlayhead       CommandType = "SCRUB_PLAYHEAD"
+	CommandConfigureHorizon    CommandType = "CONFIGURE_HORIZON"
 )
 
 var (
@@ -100,6 +101,8 @@ type WorkspaceCommand struct {
 	DurationMin       int64             `json:"durationMin,omitempty"`
 	MinViableSliceMin int64             `json:"minViableSliceMin,omitempty"`
 	SplitPolicy       model.SplitPolicy `json:"splitPolicy,omitempty"`
+	EarliestStartMin  int64             `json:"earliestStartMin,omitempty"`
+	HorizonDays       int               `json:"horizonDays,omitempty"`
 	CompletedAtMin    *int64            `json:"completedAtMin,omitempty"`
 	PreBufferMin      *int64            `json:"preBufferMin,omitempty"`
 	PostBufferMin     *int64            `json:"postBufferMin,omitempty"`
@@ -134,6 +137,7 @@ type WorkspaceStorylineItem struct {
 	TargetDurationMin int64             `json:"targetDurationMin"`
 	MinViableSliceMin int64             `json:"minViableSliceMin"`
 	SplitPolicy       model.SplitPolicy `json:"splitPolicy"`
+	EarliestStartMin  int64             `json:"earliestStartMin,omitempty"`
 }
 
 // WorkspacePoolItem is the decrypted tenant-scoped projection of an unscheduled Media Pool item.
@@ -148,6 +152,7 @@ type WorkspacePoolItem struct {
 // WorkspaceSnapshot is the full tenant-isolated day state returned by workspace queries and mutations.
 type WorkspaceSnapshot struct {
 	Day                 string                   `json:"day"`
+	HorizonDays         int                      `json:"horizonDays,omitempty"`
 	Revision            int64                    `json:"revision"`
 	IdempotentReplay    bool                     `json:"idempotentReplay"`
 	DayInPointMin       int64                    `json:"dayInPointMin"`

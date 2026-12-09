@@ -84,6 +84,7 @@ type storedStorylineNode struct {
 	targetDurationMin int64
 	minViableSliceMin int64
 	splitPolicy       model.SplitPolicy
+	earliestStartMin  int64
 	piiContainer      ports.EncryptedContainer
 }
 
@@ -111,6 +112,7 @@ type storedDurationObservation struct {
 
 type dayWorkspace struct {
 	day             string
+	horizonDays     int
 	revision        int64
 	dayInPointMin   int64
 	dayOutPointMin  int64
@@ -121,6 +123,17 @@ type dayWorkspace struct {
 	storyline       []storedStorylineNode
 	mediaPool       []storedPoolItem
 	lastFeed        *storedRawFeed
+}
+
+func (ws *dayWorkspace) effectiveHorizonDays() int {
+	if ws.horizonDays < 1 {
+		return 1
+	}
+	return ws.horizonDays
+}
+
+func (ws *dayWorkspace) maxHorizonMinutes() int64 {
+	return int64(ws.effectiveHorizonDays()) * minutesPerDay
 }
 
 type tenantState struct {
@@ -295,6 +308,10 @@ func (s *Store) ApplyCommand(ctx context.Context, tenantID string, day string, c
 		if err := s.applyScrubPlayheadLocked(ws, cmd); err != nil {
 			return ports.WorkspaceSnapshot{}, err
 		}
+	case ports.CommandConfigureHorizon:
+		if err := s.applyConfigureHorizonLocked(ws, cmd); err != nil {
+			return ports.WorkspaceSnapshot{}, err
+		}
 	default:
 		return ports.WorkspaceSnapshot{}, fmt.Errorf("%w: unsupported command type %q", ports.ErrInvalidCommand, cmdType)
 	}
@@ -322,7 +339,6 @@ func (s *Store) ImportICS(ctx context.Context, tenantID string, day string, rawI
 	if err != nil {
 		return ports.WorkspaceSnapshot{}, err
 	}
-	dayEndUTC := dayStartUTC.Add(24 * time.Hour)
 
 	parsedItems, err := s.importer.ParseItems(ctx, rawICS)
 	if err != nil {
@@ -340,6 +356,9 @@ func (s *Store) ImportICS(ctx context.Context, tenantID string, day string, rawI
 	if !hadDay {
 		ws = newDefaultDayWorkspace(day)
 	}
+	horizonDays := ws.effectiveHorizonDays()
+	dayEndUTC := dayStartUTC.Add(time.Duration(horizonDays) * 24 * time.Hour)
+	totalHorizonMin := int64(horizonDays) * minutesPerDay
 
 	feedRecID := fmt.Sprintf("feed:%s:rev:%d", day, ws.revision+1)
 	sealedFeed, err := s.cipher.SealRecord(ctx, ports.RecordAAD{
@@ -430,8 +449,30 @@ func (s *Store) ImportICS(ctx context.Context, tenantID string, day string, rawI
 
 		var startMin, endMin int64
 		if item.Meta.IsAllDay {
-			startMin = 0
-			endMin = minutesPerDay
+			if horizonDays == 1 {
+				startMin = 0
+				endMin = minutesPerDay
+			} else {
+				effStart := item.StartUTC
+				if effStart.Before(dayStartUTC) {
+					effStart = dayStartUTC
+				}
+				effEnd := item.EndUTC
+				if !item.HasEnd || !effEnd.After(effStart) {
+					effEnd = effStart.Add(24 * time.Hour)
+				}
+				if effEnd.After(dayEndUTC) {
+					effEnd = dayEndUTC
+				}
+				startMin = int64(effStart.Sub(dayStartUTC) / time.Minute)
+				endMin = int64(effEnd.Sub(dayStartUTC) / time.Minute)
+				if endMin <= startMin {
+					endMin = startMin + minutesPerDay
+					if endMin > totalHorizonMin {
+						endMin = totalHorizonMin
+					}
+				}
+			}
 		} else {
 			effStart := item.StartUTC
 			if effStart.Before(dayStartUTC) {
@@ -695,6 +736,10 @@ func (s *Store) applySchedulePoolItemLocked(ctx context.Context, tenantID string
 		return err
 	}
 
+	if cmd.EarliestStartMin < 0 || cmd.EarliestStartMin >= ws.dayOutPointMin {
+		return ports.ErrInvalidCommand
+	}
+
 	nextStoryline := make([]storedStorylineNode, len(ws.storyline)+1)
 	copy(nextStoryline, ws.storyline)
 	nextStoryline[len(ws.storyline)] = storedStorylineNode{
@@ -703,6 +748,7 @@ func (s *Store) applySchedulePoolItemLocked(ctx context.Context, tenantID string
 		targetDurationMin: poolItem.durationMin,
 		minViableSliceMin: minSlice,
 		splitPolicy:       policy,
+		earliestStartMin:  cmd.EarliestStartMin,
 		piiContainer:      resealed,
 	}
 
@@ -822,7 +868,7 @@ func (s *Store) applyCompleteActiveEarlyLocked(ctx context.Context, tenantID str
 		return ports.ErrInvalidCommand
 	}
 	rawCompletedAt := *cmd.CompletedAtMin
-	if rawCompletedAt < 0 || rawCompletedAt > minutesPerDay {
+	if rawCompletedAt < 0 || rawCompletedAt > ws.maxHorizonMinutes() {
 		return ports.ErrInvalidCommand
 	}
 
@@ -1090,7 +1136,7 @@ func (s *Store) applyRippleAnchorLocked(ws *dayWorkspace, cmd ports.WorkspaceCom
 	delta := *cmd.DeltaMin
 	nextStart := ws.anchors[idx].startMin + delta
 	nextEnd := ws.anchors[idx].endMin + delta
-	if nextStart < 0 || nextEnd > minutesPerDay || nextEnd < nextStart {
+	if nextStart < 0 || nextEnd > ws.maxHorizonMinutes() || nextEnd < nextStart {
 		return model.ErrInvalidAnchorBounds
 	}
 
@@ -1112,7 +1158,7 @@ func (s *Store) applyScrubPlayheadLocked(ws *dayWorkspace, cmd ports.WorkspaceCo
 		return ports.ErrInvalidCommand
 	}
 	rawPlayhead := *cmd.PlayheadMin
-	if rawPlayhead < 0 || rawPlayhead > minutesPerDay {
+	if rawPlayhead < 0 || rawPlayhead > ws.maxHorizonMinutes() {
 		return ports.ErrInvalidCommand
 	}
 
@@ -1122,6 +1168,25 @@ func (s *Store) applyScrubPlayheadLocked(ws *dayWorkspace, cmd ports.WorkspaceCo
 	}
 
 	ws.playheadMin = clamped
+	return nil
+}
+
+func (s *Store) applyConfigureHorizonLocked(ws *dayWorkspace, cmd ports.WorkspaceCommand) error {
+	if cmd.HorizonDays < 1 || cmd.HorizonDays > 14 {
+		return ports.ErrInvalidCommand
+	}
+	nextIn := DefaultDayInPointMin
+	nextOut := int64(cmd.HorizonDays-1)*minutesPerDay + DefaultDayOutPointMin
+	nextPlayhead := clampInt64(ws.playheadMin, nextIn, nextOut)
+
+	if _, err := solver.Solve(buildSolveInput(nextIn, nextOut, nextPlayhead, ws.anchors, ws.anchorBuffers, ws.storyline)); err != nil {
+		return err
+	}
+
+	ws.horizonDays = cmd.HorizonDays
+	ws.dayInPointMin = nextIn
+	ws.dayOutPointMin = nextOut
+	ws.playheadMin = nextPlayhead
 	return nil
 }
 
@@ -1177,6 +1242,7 @@ func (s *Store) projectSnapshotLocked(
 			TargetDurationMin: node.targetDurationMin,
 			MinViableSliceMin: node.minViableSliceMin,
 			SplitPolicy:       node.splitPolicy,
+			EarliestStartMin:  node.earliestStartMin,
 		}
 	}
 
@@ -1231,6 +1297,7 @@ func (s *Store) projectSnapshotLocked(
 
 	return ports.WorkspaceSnapshot{
 		Day:                 ws.day,
+		HorizonDays:         ws.effectiveHorizonDays(),
 		Revision:            ws.revision,
 		IdempotentReplay:    idempotentReplay,
 		DayInPointMin:       ws.dayInPointMin,
@@ -1314,6 +1381,7 @@ func newTenantState() *tenantState {
 func newDefaultDayWorkspace(day string) *dayWorkspace {
 	return &dayWorkspace{
 		day:             day,
+		horizonDays:     1,
 		revision:        1,
 		dayInPointMin:   DefaultDayInPointMin,
 		dayOutPointMin:  DefaultDayOutPointMin,
@@ -1334,10 +1402,14 @@ func buildSolveInput(
 	buffers map[string]bufferPair,
 	storyline []storedStorylineNode,
 ) model.SolveInput {
-	modelAnchors := make([]model.Anchor, len(anchors))
-	for i, anc := range anchors {
+	horizonDays := 1
+	if dayOut > minutesPerDay {
+		horizonDays = int((dayOut-1)/minutesPerDay) + 1
+	}
+	modelAnchors := make([]model.Anchor, 0, len(anchors)+horizonDays)
+	for _, anc := range anchors {
 		buf := buffers[anc.uid]
-		modelAnchors[i] = model.Anchor{
+		modelAnchors = append(modelAnchors, model.Anchor{
 			ID:            anc.id,
 			Class:         anc.class,
 			StartMin:      anc.startMin,
@@ -1346,7 +1418,17 @@ func buildSolveInput(
 			PostBufferMin: buf.postBufferMin,
 			IsAllDay:      anc.isAllDay,
 			IsTransparent: anc.isTransparent,
-		}
+		})
+	}
+	for d := 0; d < horizonDays-1; d++ {
+		nightStart := int64(d)*minutesPerDay + DefaultDayOutPointMin
+		nightEnd := int64(d+1)*minutesPerDay + DefaultDayInPointMin
+		modelAnchors = append(modelAnchors, model.Anchor{
+			ID:       fmt.Sprintf("__offhours_night_%d", d),
+			Class:    model.AnchorClassHardLockedAnchor,
+			StartMin: nightStart,
+			EndMin:   nightEnd,
+		})
 	}
 
 	modelClips := make([]model.StorylineClip, len(storyline))
@@ -1356,6 +1438,7 @@ func buildSolveInput(
 			TargetDurationMin: node.targetDurationMin,
 			MinViableSliceMin: node.minViableSliceMin,
 			SplitPolicy:       node.splitPolicy,
+			EarliestStartMin:  node.earliestStartMin,
 		}
 	}
 

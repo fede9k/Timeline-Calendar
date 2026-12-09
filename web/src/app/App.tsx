@@ -2,6 +2,7 @@ import {
   type ChangeEvent,
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
   useCallback,
   useEffect,
   useMemo,
@@ -19,6 +20,8 @@ import {
 import {
   canvasCoordToMinute,
   DESKTOP_CANVAS_CSS_HEIGHT,
+  isDesktopMinimapHit,
+  minimapCoordToViewportStart,
   MOBILE_CANVAS_CSS_HEIGHT,
   renderProportionalTimelineCanvas,
 } from "../adapters/canvas/TimelineCanvasRenderer";
@@ -34,6 +37,18 @@ import {
   type StorylineTask,
   type TimelineSessionState,
 } from "../domain/sessionFsm";
+import {
+  addDaysToIsoDate,
+  DAYS_IN_WEEK,
+  DEFAULT_DAILY_IN_MIN,
+  DEFAULT_DAILY_OUT_MIN,
+  formatDayHeaderItalian,
+  MINUTES_PER_DAY,
+  MINUTES_PER_WEEK,
+} from "../domain/weekProjection";
+
+const WEEK_START_DATE = "2026-03-16"; // Lunedì 16 Marzo -> Domenica 22 Marzo 2026
+const WEEK_OUT_POINT_MIN = (DAYS_IN_WEEK - 1) * MINUTES_PER_DAY + DEFAULT_DAILY_OUT_MIN; // Dom 19:00 = 9780
 
 const INITIAL_ANCHORS: readonly SessionAnchor[] = [
   {
@@ -41,7 +56,7 @@ const INITIAL_ANCHORS: readonly SessionAnchor[] = [
     title: "Finestra Rilascio Sprint 01",
     class: "REFERENCE_HEADER",
     startMin: 0,
-    endMin: 1440,
+    endMin: MINUTES_PER_DAY,
     preBufferMin: 0,
     postBufferMin: 0,
     isAllDay: true,
@@ -49,12 +64,67 @@ const INITIAL_ANCHORS: readonly SessionAnchor[] = [
   },
   {
     id: "client-sync",
-    title: "Allineamento Architettura & Integrazione",
+    title: "Allineamento Architettura",
     class: "HARD_LOCKED_ANCHOR",
-    startMin: 630,
+    startMin: 630, // Lun 10:30-11:30
     endMin: 690,
     preBufferMin: 10,
     postBufferMin: 5,
+    isAllDay: false,
+    isTransparent: false,
+  },
+  {
+    id: "tue-design-sync",
+    title: "Revisione UX Ergonomica",
+    class: "HARD_LOCKED_ANCHOR",
+    startMin: MINUTES_PER_DAY + 660, // Mar 11:00-12:00
+    endMin: MINUTES_PER_DAY + 720,
+    preBufferMin: 10,
+    postBufferMin: 5,
+    isAllDay: false,
+    isTransparent: false,
+  },
+  {
+    id: "wed-milestone-banner",
+    title: "Freeze Architetturale Mercoledì",
+    class: "REFERENCE_HEADER",
+    startMin: 2 * MINUTES_PER_DAY,
+    endMin: 3 * MINUTES_PER_DAY,
+    preBufferMin: 0,
+    postBufferMin: 0,
+    isAllDay: true,
+    isTransparent: false,
+  },
+  {
+    id: "wed-partner-call",
+    title: "Call Integrazione Partner",
+    class: "HARD_LOCKED_ANCHOR",
+    startMin: 2 * MINUTES_PER_DAY + 870, // Mer 14:30-15:30
+    endMin: 2 * MINUTES_PER_DAY + 930,
+    preBufferMin: 10,
+    postBufferMin: 10,
+    isAllDay: false,
+    isTransparent: false,
+  },
+  {
+    id: "thu-sec-review",
+    title: "Comitato Sicurezza & Licenze",
+    class: "HARD_LOCKED_ANCHOR",
+    startMin: 3 * MINUTES_PER_DAY + 600, // Gio 10:00-11:30
+    endMin: 3 * MINUTES_PER_DAY + 690,
+    preBufferMin: 15,
+    postBufferMin: 5,
+    isAllDay: false,
+    isTransparent: false,
+  },
+  {
+    id: "fri-sprint-demo",
+    title: "Demo Settimanale Stakeholder",
+    class: "HARD_LOCKED_ANCHOR",
+    startMin: 4 * MINUTES_PER_DAY + 900, // Ven 15:00-16:00
+    endMin: 4 * MINUTES_PER_DAY + 960,
+    preBufferMin: 15,
+    postBufferMin: 10,
     isAllDay: false,
     isTransparent: false,
   },
@@ -65,7 +135,7 @@ const INITIAL_STORYLINE: readonly StorylineTask[] = [
     id: "arch-spec",
     title: "Migrazione Schema Dual-Layer & RLS",
     firstFrame: "Apri migrations/0001_initial_dual_layer_rls.sql alla riga 1",
-    targetDurationMin: 120,
+    targetDurationMin: 180,
     minViableSliceMin: 15,
     splitPolicy: "AUTO_SPLIT",
   },
@@ -73,17 +143,45 @@ const INITIAL_STORYLINE: readonly StorylineTask[] = [
     id: "ics-parser",
     title: "Adattatore Feed RFC 5545 Sola Lettura",
     firstFrame: "Ispeziona web/src/domain/icsParser.ts unfoldICSLines()",
-    targetDurationMin: 90,
+    targetDurationMin: 150,
     minViableSliceMin: 15,
     splitPolicy: "AUTO_SPLIT",
   },
   {
-    id: "canvas-polish",
-    title: "Skimmer Proporzionale & Maniglie Cuscinetto",
-    firstFrame: "Apri TimelineCanvasRenderer.ts renderDesktopHorizontalStrip()",
-    targetDurationMin: 75,
+    id: "tue-canvas-week",
+    title: "Motore Canvas Continuo Settimanale",
+    firstFrame: "Apri TimelineCanvasRenderer.ts renderWeekMinimapNavigator()",
+    targetDurationMin: 210,
     minViableSliceMin: 15,
     splitPolicy: "AUTO_SPLIT",
+    earliestStartMin: MINUTES_PER_DAY + DEFAULT_DAILY_IN_MIN, // Mar 09:00
+  },
+  {
+    id: "wed-rls-tests",
+    title: "Suite Isolamento Multi-Tenant AEAD",
+    firstFrame: "Esegui go test -v ./internal/adapters/workspace/...",
+    targetDurationMin: 180,
+    minViableSliceMin: 15,
+    splitPolicy: "AUTO_SPLIT",
+    earliestStartMin: 2 * MINUTES_PER_DAY + DEFAULT_DAILY_IN_MIN, // Mer 09:00
+  },
+  {
+    id: "thu-ci-gitea",
+    title: "Pipeline CI Gitea & Immagine Distroless",
+    firstFrame: "Verifica .gitea/workflows/ci.yml con postgres:17-alpine",
+    targetDurationMin: 195,
+    minViableSliceMin: 15,
+    splitPolicy: "AUTO_SPLIT",
+    earliestStartMin: 3 * MINUTES_PER_DAY + DEFAULT_DAILY_IN_MIN, // Gio 09:00
+  },
+  {
+    id: "fri-release-check",
+    title: "Verifica Licenze SPDX & Rilascio Settimanale",
+    firstFrame: "Lancia python dev.py check dalla root del progetto",
+    targetDurationMin: 165,
+    minViableSliceMin: 15,
+    splitPolicy: "AUTO_SPLIT",
+    earliestStartMin: 4 * MINUTES_PER_DAY + DEFAULT_DAILY_IN_MIN, // Ven 09:00
   },
 ];
 
@@ -105,7 +203,7 @@ const INITIAL_OBSERVATIONS: readonly DurationObservation[] = [
 const INITIAL_SEED_ICS = [
   "BEGIN:VCALENDAR",
   "VERSION:2.0",
-  "PRODID:-//Timeline-Calendar//Ancore Iniziali//IT",
+  "PRODID:-//Timeline-Calendar//Ancore Settimanali//IT",
   "BEGIN:VEVENT",
   "UID:release-window",
   "DTSTART;VALUE=DATE:20260316",
@@ -118,8 +216,86 @@ const INITIAL_SEED_ICS = [
   "DTEND:20260316T113000Z",
   "ORGANIZER:mailto:lead@example.com",
   "ATTENDEE:mailto:external@example.org",
-  "SUMMARY:Allineamento Architettura & Integrazione",
+  "SUMMARY:Allineamento Architettura",
   "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:tue-design-sync",
+  "DTSTART:20260317T110000Z",
+  "DTEND:20260317T120000Z",
+  "ORGANIZER:mailto:lead@example.com",
+  "ATTENDEE:mailto:ux@example.org",
+  "SUMMARY:Revisione UX Ergonomica",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:wed-milestone-banner",
+  "DTSTART;VALUE=DATE:20260318",
+  "DTEND;VALUE=DATE:20260319",
+  "SUMMARY:Freeze Architetturale Mercoledì",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:wed-partner-call",
+  "DTSTART:20260318T143000Z",
+  "DTEND:20260318T153000Z",
+  "ORGANIZER:mailto:lead@example.com",
+  "ATTENDEE:mailto:partner@example.org",
+  "SUMMARY:Call Integrazione Partner",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:thu-sec-review",
+  "DTSTART:20260319T100000Z",
+  "DTEND:20260319T113000Z",
+  "ORGANIZER:mailto:lead@example.com",
+  "ATTENDEE:mailto:sec@example.org",
+  "SUMMARY:Comitato Sicurezza & Licenze",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:fri-sprint-demo",
+  "DTSTART:20260320T150000Z",
+  "DTEND:20260320T160000Z",
+  "ORGANIZER:mailto:lead@example.com",
+  "ATTENDEE:mailto:stakeholder@example.org",
+  "SUMMARY:Demo Settimanale Stakeholder",
+  "END:VEVENT",
+  "END:VCALENDAR",
+].join("\r\n");
+
+const SAMPLE_READONLY_ICS = [
+  "BEGIN:VCALENDAR",
+  "VERSION:2.0",
+  "PRODID:-//Timeline-Calendar//Feed Demo Settimanale Sola Lettura//IT",
+  "BEGIN:VEVENT",
+  "UID:thu-release-banner@example.com",
+  "DTSTART;VALUE=DATE:20260319",
+  "DTEND;VALUE=DATE:20260320",
+  "SUMMARY:Giornata Benchmark Prestazioni",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:tue-afternoon-review@example.com",
+  "DTSTART:20260317T150000Z",
+  "DTEND:20260317T160000Z",
+  "ORGANIZER:mailto:lead@example.com",
+  "ATTENDEE:mailto:reviewer@example.com",
+  "SUMMARY:Revisione Contratto API Martedì",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:fri-morning-sync@example.com",
+  "DTSTART:20260320T103000Z",
+  "DTEND:20260320T113000Z",
+  "ORGANIZER:mailto:lead@example.com",
+  "ATTENDEE:mailto:ops@example.com",
+  "SUMMARY:Check Infrastruttura Gitea Venerdì",
+  "END:VEVENT",
+  "BEGIN:VTODO",
+  "UID:todo-verify-rls@example.com",
+  "SUMMARY:Verifica Query Isolamento Tenant RLS",
+  "DESCRIPTION:Esegui EXPLAIN ANALYZE sulla policy app.current_tenant_id\\nConferma FORCE ROW LEVEL SECURITY",
+  "DURATION:PT60M",
+  "END:VTODO",
+  "BEGIN:VTODO",
+  "UID:todo-audit-spdx@example.com",
+  "SUMMARY:Controllo Albero Licenze Permissive SPDX",
+  "DURATION:PT45M",
+  "END:VTODO",
   "END:VCALENDAR",
 ].join("\r\n");
 
@@ -136,20 +312,34 @@ async function bootstrapRemoteWorkspaceIfFresh(day: string): Promise<boolean> {
     return true;
   }
 
+  const horizonRes = await syncWorkspaceCommand(day, {
+    commandId: "seed-week-horizon-7d",
+    type: "CONFIGURE_HORIZON",
+    horizonDays: DAYS_IN_WEEK,
+  });
+  if (!horizonRes.ok) {
+    return false;
+  }
+
   const icsRes = await syncWorkspaceIcsFeed(day, INITIAL_SEED_ICS);
   if (!icsRes.ok) {
     return false;
   }
 
-  const bufRes = await syncWorkspaceCommand(day, {
-    commandId: "seed-buf-client-sync",
-    type: "ADJUST_ANCHOR_BUFFER",
-    anchorId: "client-sync",
-    preBufferMin: 10,
-    postBufferMin: 5,
-  });
-  if (!bufRes.ok) {
-    return false;
+  for (const anc of INITIAL_ANCHORS) {
+    if (anc.isAllDay || (anc.preBufferMin === 0 && anc.postBufferMin === 0)) {
+      continue;
+    }
+    const bufRes = await syncWorkspaceCommand(day, {
+      commandId: `seed-buf-${anc.id}`,
+      type: "ADJUST_ANCHOR_BUFFER",
+      anchorId: anc.id,
+      preBufferMin: anc.preBufferMin,
+      postBufferMin: anc.postBufferMin,
+    });
+    if (!bufRes.ok) {
+      return false;
+    }
   }
 
   for (const item of INITIAL_STORYLINE) {
@@ -170,6 +360,7 @@ async function bootstrapRemoteWorkspaceIfFresh(day: string): Promise<boolean> {
       poolItemId: item.id,
       minViableSliceMin: item.minViableSliceMin,
       splitPolicy: item.splitPolicy,
+      ...(item.earliestStartMin !== undefined ? { earliestStartMin: item.earliestStartMin } : {}),
     });
     if (!schedRes.ok) {
       return false;
@@ -178,43 +369,7 @@ async function bootstrapRemoteWorkspaceIfFresh(day: string): Promise<boolean> {
   return true;
 }
 
-// Module-level promise deduplicates StrictMode double-mount probes cleanly.
 let initialBootstrapPromise: Promise<boolean> | null = null;
-
-const SAMPLE_READONLY_ICS = [
-  "BEGIN:VCALENDAR",
-  "VERSION:2.0",
-  "PRODID:-//Timeline-Calendar//Feed Demo Sola Lettura//IT",
-  "BEGIN:VEVENT",
-  "UID:q1-roadmap-banner@example.com",
-  "DTSTART;VALUE=DATE:20260316",
-  "DTEND;VALUE=DATE:20260317",
-  "SUMMARY:Milestone Piattaforma Q1",
-  "END:VEVENT",
-  "BEGIN:VEVENT",
-  "UID:design-review-sync@example.com",
-  "DTSTART:20260316T140000Z",
-  "DTEND:20260316T144500Z",
-  "ORGANIZER:mailto:lead@example.com",
-  "ATTENDEE:mailto:lead@example.com",
-  "ATTENDEE:mailto:reviewer@example.com",
-  "SUMMARY:Revisione Contratto API",
-  "  Partner Esterno",
-  "DESCRIPTION:Riunione esterna bloccata importata da feed in sola lettura.",
-  "END:VEVENT",
-  "BEGIN:VTODO",
-  "UID:todo-verify-rls@example.com",
-  "SUMMARY:Verifica Query Isolamento Tenant RLS",
-  "DESCRIPTION:Esegui EXPLAIN ANALYZE sulla policy app.current_tenant_id\\nConferma FORCE ROW LEVEL SECURITY",
-  "DURATION:PT40M",
-  "END:VTODO",
-  "BEGIN:VTODO",
-  "UID:todo-audit-spdx@example.com",
-  "SUMMARY:Controllo Albero Licenze Permissive SPDX",
-  "DURATION:PT25M",
-  "END:VTODO",
-  "END:VCALENDAR",
-].join("\r\n");
 
 function isEditableKeyboardTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -238,10 +393,14 @@ export function App({ initialState }: AppProps = {}) {
     (providedInitial) =>
       providedInitial ??
       createTimelineSession({
-        dayDate: "2026-03-16",
-        dayInPointMin: 540, // 09:00
-        dayOutPointMin: 1140, // 19:00
-        playheadMin: 540,
+        dayDate: WEEK_START_DATE,
+        horizonDays: DAYS_IN_WEEK,
+        dayInPointMin: DEFAULT_DAILY_IN_MIN,
+        dayOutPointMin: WEEK_OUT_POINT_MIN,
+        playheadMin: DEFAULT_DAILY_IN_MIN,
+        viewportStartMin: 0,
+        viewportSpanMin: MINUTES_PER_WEEK,
+        compressNightHours: true,
         anchors: INITIAL_ANCHORS,
         storyline: INITIAL_STORYLINE,
         durationObservations: INITIAL_OBSERVATIONS,
@@ -253,18 +412,18 @@ export function App({ initialState }: AppProps = {}) {
 
   const [draftTitle, setDraftTitle] = useState<string>("");
   const [draftFirstFrame, setDraftFirstFrame] = useState<string>("");
-  const [draftDurationMin, setDraftDurationMin] = useState<number>(45);
+  const [draftDurationMin, setDraftDurationMin] = useState<number>(60);
+  const [selectedInsertDayOffset, setSelectedInsertDayOffset] = useState<number>(-1);
   const [selectedAnchorId, setSelectedAnchorId] = useState<string>("client-sync");
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const isScrubbingRef = useRef<boolean>(false);
+  const pointerModeRef = useRef<"NONE" | "SCRUB_PLAYHEAD" | "PAN_MINIMAP">("NONE");
 
-  // Non-blocking background probe & starter seed on initial mount; degrades silently to local-first offline mode.
   useEffect(() => {
     let active = true;
     if (initialBootstrapPromise === null) {
-      initialBootstrapPromise = bootstrapRemoteWorkspaceIfFresh("2026-03-16");
+      initialBootstrapPromise = bootstrapRemoteWorkspaceIfFresh(WEEK_START_DATE);
     }
     void initialBootstrapPromise.then((ok) => {
       if (!ok) {
@@ -282,7 +441,6 @@ export function App({ initialState }: AppProps = {}) {
 
   const dispatch = useCallback(
     (action: SessionAction) => {
-      // Optimistic < 1ms local FSM update (never blocks on network I/O)
       rawDispatch(action);
 
       if (!backendReachableRef.current) {
@@ -315,6 +473,9 @@ export function App({ initialState }: AppProps = {}) {
                 commandId,
                 type: "SCHEDULE_POOL_ITEM",
                 poolItemId: action.poolItemId,
+                ...(action.earliestStartMin !== undefined
+                  ? { earliestStartMin: action.earliestStartMin }
+                  : {}),
               } as const)
             : action.type === "RETURN_CLIP_TO_POOL"
               ? ({
@@ -373,7 +534,6 @@ export function App({ initialState }: AppProps = {}) {
     [state.dayDate, state.storyline],
   );
 
-  // Desktop NLE Keyboard Shortcuts (disabled when focus is inside INPUT/TEXTAREA/SELECT)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (isEditableKeyboardTarget(event.target)) {
@@ -434,7 +594,7 @@ export function App({ initialState }: AppProps = {}) {
   const slicesByClipId = useMemo(() => {
     const grouped = new Map<string, string[]>();
     for (const sl of state.layout.scheduledSlices) {
-      const label = `${formatTimecodeMin(sl.startMin)}–${formatTimecodeMin(sl.endMin)} (${sl.durationMin}m)`;
+      const label = `${formatTimecodeMin(sl.startMin, state.horizonDays)}–${formatTimecodeMin(sl.endMin, state.horizonDays)} (${sl.durationMin}m)`;
       const list = grouped.get(sl.clipId);
       if (list !== undefined) {
         list.push(label);
@@ -443,16 +603,21 @@ export function App({ initialState }: AppProps = {}) {
       }
     }
     return grouped;
-  }, [state.layout.scheduledSlices]);
+  }, [state.horizonDays, state.layout.scheduledSlices]);
 
   const drawCanvas = useCallback(() => {
     if (state.mode !== "PLANNING" || canvasRef.current === null) {
       return;
     }
     renderProportionalTimelineCanvas(canvasRef.current, {
+      dayDate: state.dayDate,
+      horizonDays: state.horizonDays,
       dayInPointMin: state.dayInPointMin,
       dayOutPointMin: state.dayOutPointMin,
       playheadMin: state.playheadMin,
+      viewportStartMin: state.viewportStartMin,
+      viewportSpanMin: state.viewportSpanMin,
+      compressNightHours: state.compressNightHours,
       anchors: state.anchors,
       scheduledSlices: state.layout.scheduledSlices,
       ghostSlices: state.ghostSlices,
@@ -467,21 +632,20 @@ export function App({ initialState }: AppProps = {}) {
   }, [drawCanvas]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (state.mode !== "PLANNING" || canvas === null || typeof ResizeObserver === "undefined") {
+    if (state.mode !== "PLANNING") {
       return;
     }
-    const observer = new ResizeObserver(() => {
+    const onResize = (): void => {
       drawCanvas();
-    });
-    observer.observe(canvas);
-    return () => {
-      observer.disconnect();
     };
-  }, [drawCanvas, state.mode, state.viewLayout]);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+    };
+  }, [drawCanvas, state.mode]);
 
-  const scrubFromPointerEvent = useCallback(
-    (event: ReactPointerEvent<HTMLCanvasElement>): void => {
+  const applyCanvasPointerAction = useCallback(
+    (event: ReactPointerEvent<HTMLCanvasElement>, mode: "SCRUB_PLAYHEAD" | "PAN_MINIMAP"): void => {
       const canvas = canvasRef.current;
       if (canvas === null) {
         return;
@@ -489,57 +653,113 @@ export function App({ initialState }: AppProps = {}) {
       const rect = canvas.getBoundingClientRect();
       const offsetX = event.clientX - rect.left;
       const offsetY = event.clientY - rect.top;
-      const cssHeight =
-        state.viewLayout === "MOBILE_VERTICAL"
-          ? MOBILE_CANVAS_CSS_HEIGHT
-          : DESKTOP_CANVAS_CSS_HEIGHT;
-      const targetMin = canvasCoordToMinute({
+
+      if (mode === "PAN_MINIMAP") {
+        const nextStart = minimapCoordToViewportStart({
+          offsetX,
+          cssWidth: rect.width,
+          horizonDays: state.horizonDays,
+          viewportSpanMin: state.viewportSpanMin,
+          compressNightHours: state.compressNightHours,
+        });
+        dispatch({
+          type: "SET_VIEWPORT_WINDOW",
+          viewportStartMin: nextStart,
+          viewportSpanMin: state.viewportSpanMin,
+        });
+        return;
+      }
+
+      const nextMinute = canvasCoordToMinute({
         offsetX,
         offsetY,
-        cssWidth: rect.width || canvas.clientWidth,
-        cssHeight,
+        cssWidth: rect.width,
+        cssHeight: rect.height,
         dayInPointMin: state.dayInPointMin,
         dayOutPointMin: state.dayOutPointMin,
         playheadMin: state.playheadMin,
         viewLayout: state.viewLayout,
         mobileZoom: state.mobileZoom,
+        horizonDays: state.horizonDays,
+        viewportStartMin: state.viewportStartMin,
+        viewportSpanMin: state.viewportSpanMin,
+        compressNightHours: state.compressNightHours,
         snapStepMin: 5,
       });
-      if (targetMin !== state.playheadMin) {
-        dispatch({ type: "SCRUB_PLAYHEAD", playheadMin: targetMin });
-      }
+      dispatch({ type: "SCRUB_PLAYHEAD", playheadMin: nextMinute });
     },
     [
       dispatch,
+      state.compressNightHours,
       state.dayInPointMin,
       state.dayOutPointMin,
+      state.horizonDays,
       state.mobileZoom,
       state.playheadMin,
       state.viewLayout,
+      state.viewportSpanMin,
+      state.viewportStartMin,
     ],
   );
 
   const handleCanvasPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>): void => {
-    isScrubbingRef.current = true;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const offsetY = event.clientY - rect.top;
+    const mode = isDesktopMinimapHit(offsetY, state.viewLayout, state.horizonDays)
+      ? "PAN_MINIMAP"
+      : "SCRUB_PLAYHEAD";
+    pointerModeRef.current = mode;
     event.currentTarget.setPointerCapture(event.pointerId);
-    scrubFromPointerEvent(event);
+    applyCanvasPointerAction(event, mode);
   };
 
   const handleCanvasPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>): void => {
-    if (!isScrubbingRef.current) {
+    if (pointerModeRef.current === "NONE") {
       return;
     }
-    scrubFromPointerEvent(event);
+    applyCanvasPointerAction(event, pointerModeRef.current);
   };
 
   const handleCanvasPointerUp = (event: ReactPointerEvent<HTMLCanvasElement>): void => {
-    if (!isScrubbingRef.current) {
+    if (pointerModeRef.current === "NONE") {
       return;
     }
-    isScrubbingRef.current = false;
+    pointerModeRef.current = "NONE";
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
+  };
+
+  // Smooth NLE Wheel Zoom & Horizontal Pan on Desktop Continuous Week
+  const handleCanvasWheel = (event: ReactWheelEvent<HTMLCanvasElement>): void => {
+    if (state.viewLayout !== "DESKTOP_HORIZONTAL" || state.horizonDays <= 1) {
+      return;
+    }
+    event.preventDefault();
+
+    if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+      const rawDelta =
+        Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      const panStep = Math.round((rawDelta / 120) * Math.max(60, state.viewportSpanMin * 0.15));
+      dispatch({ type: "PAN_VIEWPORT", deltaMin: panStep });
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const offsetX = event.clientX - rect.left;
+    const ratio = Math.max(0, Math.min(1, offsetX / Math.max(1, rect.width)));
+    const anchorMin = state.viewportStartMin + ratio * state.viewportSpanMin;
+    const zoomFactor = event.deltaY > 0 ? 1.25 : 0.8;
+    const nextSpan = Math.max(
+      180,
+      Math.min(state.horizonDays * MINUTES_PER_DAY, Math.round(state.viewportSpanMin * zoomFactor)),
+    );
+    const nextStart = Math.round(anchorMin - ratio * nextSpan);
+    dispatch({
+      type: "SET_VIEWPORT_WINDOW",
+      viewportStartMin: nextStart,
+      viewportSpanMin: nextSpan,
+    });
   };
 
   const handleAddMediaPoolItem = (event: FormEvent<HTMLFormElement>): void => {
@@ -589,7 +809,6 @@ export function App({ initialState }: AppProps = {}) {
 
   // =========================================================================
   // PLAY MODE (EXECUTING): Strict Surface Isolation
-  // Timeline Canvas & all editing/import/pool/zoom controls are completely hidden.
   // =========================================================================
   if (state.mode === "EXECUTING" && activeSlice !== undefined && activeTask !== undefined) {
     const elapsedRatio = Math.max(
@@ -641,8 +860,8 @@ export function App({ initialState }: AppProps = {}) {
           }}
         >
           <div style={{ fontSize: 13, color: "#8b949e" }}>
-            Finestra Attiva: {formatTimecodeMin(activeSlice.startMin)} –{" "}
-            {formatTimecodeMin(activeSlice.endMin)} ({activeSlice.durationMin}m)
+            Finestra Attiva: {formatTimecodeMin(activeSlice.startMin, state.horizonDays)} –{" "}
+            {formatTimecodeMin(activeSlice.endMin, state.horizonDays)} ({activeSlice.durationMin}m)
           </div>
           <h1 style={{ margin: "8px 0 16px", fontSize: 24 }}>{activeTask.title}</h1>
 
@@ -718,26 +937,41 @@ export function App({ initialState }: AppProps = {}) {
   }
 
   // =========================================================================
-  // EDIT MODE (PLANNING): Full NLE Spatial Assembly Workspace
+  // EDIT MODE (PLANNING): Continuous 7-Day Week NLE Spatial Assembly Workspace
   // =========================================================================
   const isMobileVertical = state.viewLayout === "MOBILE_VERTICAL";
+  const isMultiDay = state.horizonDays > 1;
+  const weekEndIso = addDaysToIsoDate(state.dayDate, state.horizonDays - 1);
   const visibleWindow = resolveVisibleTimeWindow({
     dayInPointMin: state.dayInPointMin,
     dayOutPointMin: state.dayOutPointMin,
     playheadMin: state.playheadMin,
     viewLayout: state.viewLayout,
     mobileZoom: state.mobileZoom,
+    horizonDays: state.horizonDays,
+    viewportStartMin: state.viewportStartMin,
+    viewportSpanMin: state.viewportSpanMin,
   });
 
   const referenceBannerTitles = state.anchors
     .filter((anc) => anc.isAllDay || anc.isTransparent || anc.class === "REFERENCE_HEADER")
     .map((anc) => anc.title ?? anc.id);
 
+  const setDesktopZoomCentered = (targetSpanMin: number): void => {
+    const center = Math.max(0, state.playheadMin);
+    const desiredStart = Math.round(center - targetSpanMin / 2);
+    dispatch({
+      type: "SET_VIEWPORT_WINDOW",
+      viewportStartMin: desiredStart,
+      viewportSpanMin: targetSpanMin,
+    });
+  };
+
   return (
     <main
       style={{
-        maxWidth: isMobileVertical ? 520 : 1120,
-        margin: "24px auto",
+        maxWidth: isMobileVertical ? 540 : 1200,
+        margin: "20px auto",
         padding: "0 18px 40px",
       }}
     >
@@ -746,7 +980,7 @@ export function App({ initialState }: AppProps = {}) {
           display: "flex",
           justifyContent: "space-between",
           alignItems: "flex-start",
-          marginBottom: 16,
+          marginBottom: 14,
           flexWrap: "wrap",
           gap: 12,
         }}
@@ -754,7 +988,7 @@ export function App({ initialState }: AppProps = {}) {
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <h1 style={{ margin: 0, fontSize: 20 }}>
-              Timeline-Calendar — Timeline Magnetica 1D (Modalità Montaggio)
+              Timeline-Calendar — Settimana Continua Magnetica 1D (Modalità Montaggio)
             </h1>
             <span
               style={{
@@ -774,13 +1008,14 @@ export function App({ initialState }: AppProps = {}) {
             </span>
           </div>
           <div style={{ fontSize: 13, color: "#8b949e", marginTop: 4 }}>
-            Giornata {state.dayDate} ({formatTimecodeMin(state.dayInPointMin)} –{" "}
-            {formatTimecodeMin(state.dayOutPointMin)}) | Intestazione Rif.:{" "}
-            {referenceBannerTitles.join(", ") || "Nessuna"}
+            {isMultiDay
+              ? `Settimana Continua ${state.dayDate} → ${weekEndIso} (Fascia Attiva 09:00–19:00)`
+              : `Giornata ${state.dayDate} (${formatTimecodeMin(state.dayInPointMin)} – ${formatTimecodeMin(state.dayOutPointMin)})`}{" "}
+            | Intestazioni Rif.: {referenceBannerTitles.join(" • ") || "Nessuna"}
           </div>
           <div style={{ fontSize: 11, color: "#6e7681", marginTop: 3 }}>
-            Scorciatoie: [Spazio] Esecuzione/Montaggio • [Ctrl/Cmd+Z] Annulla • [Ctrl/Cmd+Shift+Z]
-            Ripeti • [+] +15m • [M] Micro-Taglio 5m
+            Scorciatoie: [Spazio] Esecuzione/Montaggio • [Ctrl/Cmd+Z] Annulla • [Rotellina] Zoom
+            Continuo • [Shift+Rotellina / Minimap] Scorri Settimana • [+] +15m • [M] Micro-Taglio 5m
           </div>
         </div>
 
@@ -828,7 +1063,7 @@ export function App({ initialState }: AppProps = {}) {
         </div>
       </header>
 
-      {/* Surface Orientation Switch + Zero-Modal RFC 5545 .ics Import Bar */}
+      {/* Surface Orientation + Continuous Week Zoom/Scale + Zero-Modal .ics Import Bar */}
       <section
         style={{
           display: "flex",
@@ -837,7 +1072,7 @@ export function App({ initialState }: AppProps = {}) {
           flexWrap: "wrap",
           gap: 10,
           padding: "10px 14px",
-          marginBottom: 14,
+          marginBottom: 12,
           borderRadius: 10,
           background: "#161b22",
           border: "1px solid #30363d",
@@ -860,14 +1095,92 @@ export function App({ initialState }: AppProps = {}) {
             Mobile Verticale 1-Pollice
           </button>
 
+          {!isMobileVertical && isMultiDay && (
+            <div
+              style={{
+                display: "flex",
+                gap: 6,
+                alignItems: "center",
+                marginLeft: 6,
+                flexWrap: "wrap",
+              }}
+            >
+              <span style={{ fontSize: 12, color: "#8b949e" }}>Scala:</span>
+              <button
+                type="button"
+                onClick={() =>
+                  dispatch({
+                    type: "SET_VIEWPORT_WINDOW",
+                    viewportStartMin: 0,
+                    viewportSpanMin: state.horizonDays * MINUTES_PER_DAY,
+                  })
+                }
+                style={
+                  state.viewportSpanMin >= state.horizonDays * MINUTES_PER_DAY
+                    ? activeChipBtnStyle
+                    : secondaryBtnStyle
+                }
+              >
+                Settimana Continua (7g)
+              </button>
+              <button
+                type="button"
+                onClick={() => setDesktopZoomCentered(3 * MINUTES_PER_DAY)}
+                style={
+                  state.viewportSpanMin > MINUTES_PER_DAY &&
+                  state.viewportSpanMin < state.horizonDays * MINUTES_PER_DAY
+                    ? activeChipBtnStyle
+                    : secondaryBtnStyle
+                }
+              >
+                3 Giorni Continui
+              </button>
+              <button
+                type="button"
+                onClick={() => setDesktopZoomCentered(MINUTES_PER_DAY)}
+                style={
+                  state.viewportSpanMin > 360 && state.viewportSpanMin <= MINUTES_PER_DAY
+                    ? activeChipBtnStyle
+                    : secondaryBtnStyle
+                }
+              >
+                Giornata (24h)
+              </button>
+              <button
+                type="button"
+                onClick={() => setDesktopZoomCentered(240)}
+                style={state.viewportSpanMin <= 360 ? activeChipBtnStyle : secondaryBtnStyle}
+              >
+                Focus (4h)
+              </button>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "TOGGLE_COMPRESS_NIGHTS" })}
+                style={state.compressNightHours ? activeSubtleChipStyle : secondaryBtnStyle}
+                title="Comprimi visivamente le fasce notturne 19:00–09:00 mantenendo il flusso continuo 7 giorni"
+              >
+                {state.compressNightHours ? "Notti Compresse (09–19)" : "24h Lineari"}
+              </button>
+            </div>
+          )}
+
           {isMobileVertical && (
-            <div style={{ display: "flex", gap: 6, alignItems: "center", marginLeft: 4 }}>
+            <div
+              style={{
+                display: "flex",
+                gap: 6,
+                alignItems: "center",
+                marginLeft: 4,
+                flexWrap: "wrap",
+              }}
+            >
               <span style={{ fontSize: 12, color: "#8b949e" }}>Zoom:</span>
               {(
                 [
                   { preset: "FOCUS_2H", label: "Focus 2h" },
                   { preset: "WORKDAY_8H", label: "Giornata 8h" },
                   { preset: "FULL_DAY", label: "Giornata Intera" },
+                  { preset: "CONTINUOUS_WEEK", label: "Settimana Continua 7g" },
                 ] as const satisfies readonly {
                   readonly preset: MobileZoomPreset;
                   readonly label: string;
@@ -907,7 +1220,7 @@ export function App({ initialState }: AppProps = {}) {
               dispatch({
                 type: "IMPORT_ICS_TEXT",
                 rawIcs: SAMPLE_READONLY_ICS,
-                targetDate: "2026-03-16",
+                targetDate: state.dayDate,
               })
             }
             style={secondaryBtnStyle}
@@ -917,7 +1230,7 @@ export function App({ initialState }: AppProps = {}) {
         </div>
       </section>
 
-      {/* Proportional Spatial Canvas 2D */}
+      {/* Proportional Spatial Continuous Week Canvas 2D */}
       <section
         style={{
           padding: 16,
@@ -940,13 +1253,13 @@ export function App({ initialState }: AppProps = {}) {
         >
           <span>
             {isMobileVertical
-              ? `Finestra Verticale 1-Pollice: ${formatTimecodeMin(visibleWindow.windowStartMin)} – ${formatTimecodeMin(visibleWindow.windowEndMin)} (trascina in verticale per spostare il playhead)`
-              : "Timeline Spaziale Proporzionale 1D (clicca o trascina su righello/tracce per fare skimming col playhead)"}
+              ? `Finestra Verticale Continua: ${formatTimecodeMin(visibleWindow.windowStartMin, state.horizonDays)} → ${formatTimecodeMin(visibleWindow.windowEndMin, state.horizonDays)} (trascina per skimming playhead)`
+              : `Inquadratura Attiva: ${formatTimecodeMin(visibleWindow.windowStartMin, state.horizonDays)} → ${formatTimecodeMin(visibleWindow.windowEndMin, state.horizonDays)} (trascina la Minimap in alto per scorrere la settimana, le tracce sotto per il playhead)`}
           </span>
           {state.ghostPreviewClipId !== null && (
             <span style={{ color: "#a5d6ff" }}>
               {state.ghostOverflowItem !== null && state.ghostSlices.length === 0
-                ? `Anteprima Inline: la regola alternativa sposta ${state.ghostOverflowItem.remainingDurationMin}m nel Cassetto Fine Giornata`
+                ? `Anteprima Inline: la regola alternativa sposta ${state.ghostOverflowItem.remainingDurationMin}m a Fine Settimana`
                 : "Anteprima Ghost Inline: il contorno tratteggiato mostra la posizione con la regola di taglio alternativa"}
             </span>
           )}
@@ -958,6 +1271,7 @@ export function App({ initialState }: AppProps = {}) {
           onPointerMove={handleCanvasPointerMove}
           onPointerUp={handleCanvasPointerUp}
           onPointerCancel={handleCanvasPointerUp}
+          onWheel={handleCanvasWheel}
           style={{
             width: "100%",
             height: isMobileVertical ? MOBILE_CANVAS_CSS_HEIGHT : DESKTOP_CANVAS_CSS_HEIGHT,
@@ -968,9 +1282,78 @@ export function App({ initialState }: AppProps = {}) {
           }}
         />
 
+        {/* Quick Continuous Week Day Navigator + Playhead & J/L Buffer Controls */}
+        {isMultiDay && !isMobileVertical && (
+          <div
+            style={{
+              marginTop: 10,
+              display: "flex",
+              gap: 6,
+              alignItems: "center",
+              flexWrap: "wrap",
+              paddingBottom: 10,
+              borderBottom: "1px solid #262c36",
+            }}
+          >
+            <span style={{ fontSize: 12, color: "#8b949e", marginRight: 2 }}>
+              Navigazione Giorni:
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                dispatch({
+                  type: "PAN_VIEWPORT",
+                  deltaMin: -Math.max(120, Math.round(state.viewportSpanMin * 0.35)),
+                })
+              }
+              style={compactChipStyle}
+              title="Scorri indietro lungo il nastro continuo"
+            >
+              ◀ Scorri
+            </button>
+            {Array.from({ length: state.horizonDays }, (_, idx) => {
+              const dayStart = idx * MINUTES_PER_DAY;
+              const dayEnd = (idx + 1) * MINUTES_PER_DAY;
+              const playheadInDay = state.playheadMin >= dayStart && state.playheadMin < dayEnd;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => {
+                    dispatch({
+                      type: "SCRUB_PLAYHEAD",
+                      playheadMin: dayStart + DEFAULT_DAILY_IN_MIN,
+                    });
+                    if (state.viewportSpanMin < state.horizonDays * MINUTES_PER_DAY) {
+                      dispatch({ type: "FOCUS_WEEK_DAY", dayOffset: idx });
+                    }
+                  }}
+                  style={playheadInDay ? activeSubtleChipStyle : compactChipStyle}
+                  title="Sposta Playhead alle 09:00 di questo giorno e centra l'inquadratura"
+                >
+                  {formatDayHeaderItalian(state.dayDate, idx)}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() =>
+                dispatch({
+                  type: "PAN_VIEWPORT",
+                  deltaMin: Math.max(120, Math.round(state.viewportSpanMin * 0.35)),
+                })
+              }
+              style={compactChipStyle}
+              title="Scorri avanti lungo il nastro continuo"
+            >
+              Scorri ▶
+            </button>
+          </div>
+        )}
+
         <div
           style={{
-            marginTop: 14,
+            marginTop: 12,
             display: "flex",
             gap: 20,
             alignItems: "center",
@@ -979,12 +1362,12 @@ export function App({ initialState }: AppProps = {}) {
           }}
         >
           <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span>Playhead ({formatTimecodeMin(state.playheadMin)}):</span>
+            <span>Playhead ({formatTimecodeMin(state.playheadMin, state.horizonDays)}):</span>
             <input
               type="range"
               min={state.dayInPointMin}
               max={state.dayOutPointMin}
-              step={5}
+              step={15}
               value={state.playheadMin}
               onChange={(e) =>
                 dispatch({ type: "SCRUB_PLAYHEAD", playheadMin: Number(e.target.value) })
@@ -1004,8 +1387,8 @@ export function App({ initialState }: AppProps = {}) {
                   >
                     {timedAnchors.map((anc) => (
                       <option key={anc.id} value={anc.id}>
-                        {anc.title ?? anc.id} ({formatTimecodeMin(anc.startMin)}–
-                        {formatTimecodeMin(anc.endMin)})
+                        {anc.title ?? anc.id} ({formatTimecodeMin(anc.startMin, state.horizonDays)}–
+                        {formatTimecodeMin(anc.endMin, state.horizonDays)})
                       </option>
                     ))}
                   </select>
@@ -1054,7 +1437,7 @@ export function App({ initialState }: AppProps = {}) {
         </div>
       </section>
 
-      {/* 1D Storyline Clips Inspector (Split Policy Toggle + Inline Hover Ghost Preview + Return to Pool) */}
+      {/* 1D Storyline Clips Inspector */}
       <section
         style={{
           marginTop: 18,
@@ -1065,12 +1448,12 @@ export function App({ initialState }: AppProps = {}) {
         }}
       >
         <h2 style={{ margin: "0 0 12px", fontSize: 15 }}>
-          Storyline Magnetica Primaria 1D ({state.storyline.length} blocchi)
+          Storyline Magnetica Primaria 1D ({state.storyline.length} blocchi sulla settimana)
         </h2>
         {state.storyline.length === 0 ? (
           <p style={{ margin: 0, fontSize: 13, color: "#8b949e" }}>
             La storyline è vuota. Inserisci un blocco dal Cassetto Media Pool qui sotto per montare
-            la giornata.
+            la settimana.
           </p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -1112,7 +1495,7 @@ export function App({ initialState }: AppProps = {}) {
                     <div style={{ fontSize: 12, color: "#79c0ff", marginTop: 3 }}>
                       {scheduledWindows.length > 0
                         ? `Pianificato: ${scheduledWindows.join(" + ")}`
-                        : "Nel Cassetto Fine Giornata"}
+                        : "Nel Cassetto Fine Settimana"}
                     </div>
                   </div>
 
@@ -1159,7 +1542,6 @@ export function App({ initialState }: AppProps = {}) {
           gap: 16,
         }}
       >
-        {/* Uncut Media Pool & Task Creator with Live Empirical Duration Mirror */}
         <div
           style={{
             padding: 16,
@@ -1248,6 +1630,33 @@ export function App({ initialState }: AppProps = {}) {
             )}
           </form>
 
+          {isMultiDay && (
+            <div
+              style={{
+                marginBottom: 10,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                fontSize: 12,
+              }}
+            >
+              <span style={{ color: "#8b949e" }}>Giorno d'inserimento:</span>
+              <select
+                value={selectedInsertDayOffset}
+                onChange={(e) => setSelectedInsertDayOffset(Number(e.target.value))}
+                style={inputFieldStyle}
+                aria-label="Giorno target inserimento storyline"
+              >
+                <option value={-1}>Appena possibile (Cascata Continua)</option>
+                {Array.from({ length: state.horizonDays }, (_, d) => (
+                  <option key={d} value={d}>
+                    Da {formatDayHeaderItalian(state.dayDate, d)} (09:00)
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {state.mediaPool.length === 0 ? (
             <p style={{ margin: 0, fontSize: 13, color: "#8b949e" }}>
               Nessun blocco in attesa nel Cassetto Media Pool.
@@ -1281,7 +1690,18 @@ export function App({ initialState }: AppProps = {}) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => dispatch({ type: "SCHEDULE_POOL_ITEM", poolItemId: item.id })}
+                    onClick={() =>
+                      dispatch({
+                        type: "SCHEDULE_POOL_ITEM",
+                        poolItemId: item.id,
+                        ...(selectedInsertDayOffset >= 0
+                          ? {
+                              earliestStartMin:
+                                selectedInsertDayOffset * MINUTES_PER_DAY + DEFAULT_DAILY_IN_MIN,
+                            }
+                          : {}),
+                      })
+                    }
                     style={secondaryBtnStyle}
                   >
                     Inserisci
@@ -1292,7 +1712,6 @@ export function App({ initialState }: AppProps = {}) {
           )}
         </div>
 
-        {/* Non-Punitive End-of-Day Overflow Pool */}
         <div
           style={{
             padding: 16,
@@ -1302,19 +1721,19 @@ export function App({ initialState }: AppProps = {}) {
           }}
         >
           <h2 style={{ margin: "0 0 10px", fontSize: 15 }}>
-            Cassetto Fine Giornata (Pronti per il Montaggio di Domani)
+            Cassetto Fine Giornata / Settimana (Pronti per il Montaggio Successivo)
           </h2>
           {state.layout.overflowPool.length === 0 ? (
             <p style={{ margin: 0, fontSize: 13, color: "#8b949e" }}>
-              Tutti i blocchi della storyline rientrano entro le{" "}
-              {formatTimecodeMin(state.dayOutPointMin)}.
+              Tutti i blocchi della storyline rientrano nell'orizzonte attivo fino a{" "}
+              {formatTimecodeMin(state.dayOutPointMin, state.horizonDays)}.
             </p>
           ) : (
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>
               {state.layout.overflowPool.map((ov) => (
                 <li key={ov.clipId} style={{ color: "#c9d1d9" }}>
                   <strong>{tasksById.get(ov.clipId)?.title ?? ov.clipId}</strong>:{" "}
-                  {ov.remainingDurationMin}m conservati per il montaggio di domani
+                  {ov.remainingDurationMin}m conservati senza penalità per il prossimo montaggio
                   {ov.hadPartialSchedule ? " (quota residua)" : ""}
                 </li>
               ))}
@@ -1371,6 +1790,27 @@ const activeChipBtnStyle = {
   padding: "7px 13px",
   fontSize: 13,
   fontWeight: 600,
+  cursor: "pointer",
+} as const;
+
+const activeSubtleChipStyle = {
+  background: "#162a42",
+  color: "#a5d6ff",
+  border: "1px solid #388bfd",
+  borderRadius: 6,
+  padding: "5px 10px",
+  fontSize: 12,
+  fontWeight: 600,
+  cursor: "pointer",
+} as const;
+
+const compactChipStyle = {
+  background: "#21262d",
+  color: "#c9d1d9",
+  border: "1px solid #30363d",
+  borderRadius: 6,
+  padding: "5px 10px",
+  fontSize: 12,
   cursor: "pointer",
 } as const;
 

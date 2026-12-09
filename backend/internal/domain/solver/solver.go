@@ -42,7 +42,7 @@ func Solve(input model.SolveInput) (model.SolveOutput, error) {
 	obstacles := mergeBlockedIntervals(rawObstacles)
 
 	for _, clip := range input.Clips {
-		if clip.TargetDurationMin <= 0 || clip.MinViableSliceMin < 1 {
+		if clip.TargetDurationMin <= 0 || clip.MinViableSliceMin < 1 || clip.EarliestStartMin < 0 {
 			return model.SolveOutput{}, fmt.Errorf("clip %q: %w", clip.ID, model.ErrInvalidClipSpec)
 		}
 		if clip.SplitPolicy != model.SplitPolicyAutoSplit && clip.SplitPolicy != model.SplitPolicyJumpOver {
@@ -59,6 +59,9 @@ func Solve(input model.SolveInput) (model.SolveOutput, error) {
 	overflow := make([]model.OverflowItem, 0)
 
 	for _, clip := range input.Clips {
+		if clip.EarliestStartMin > cursor {
+			cursor = clip.EarliestStartMin
+		}
 		remaining := clip.TargetDurationMin
 		sliceIndex := 0
 

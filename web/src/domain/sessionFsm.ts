@@ -9,13 +9,21 @@ import {
   type StorylineClip,
   solveTimeline,
 } from "./solver";
+import {
+  buildNightOffHoursAnchors,
+  DEFAULT_DAILY_IN_MIN,
+  DEFAULT_DAILY_OUT_MIN,
+  formatWeekMinuteLabel,
+  MINUTES_PER_DAY,
+} from "./weekProjection";
 
 export const MAX_HISTORY_SNAPSHOTS = 50;
 const DEFAULT_DAY_DATE = "2026-03-16";
+const MIN_VIEWPORT_SPAN_MIN = 120; // 2h micro-zoom
 
 export type SessionMode = "PLANNING" | "EXECUTING";
 export type ViewLayout = "DESKTOP_HORIZONTAL" | "MOBILE_VERTICAL";
-export type MobileZoomPreset = "FOCUS_2H" | "WORKDAY_8H" | "FULL_DAY";
+export type MobileZoomPreset = "FOCUS_2H" | "WORKDAY_8H" | "FULL_DAY" | "CONTINUOUS_WEEK";
 
 export interface SessionAnchor extends Anchor {
   readonly title?: string;
@@ -51,9 +59,13 @@ export interface UndoableSnapshot {
 export interface TimelineSessionState {
   readonly mode: SessionMode;
   readonly dayDate: string;
+  readonly horizonDays: number;
   readonly dayInPointMin: number;
   readonly dayOutPointMin: number;
   readonly playheadMin: number;
+  readonly viewportStartMin: number;
+  readonly viewportSpanMin: number;
+  readonly compressNightHours: boolean;
   readonly anchors: readonly SessionAnchor[];
   readonly storyline: readonly StorylineTask[];
   readonly mediaPool: readonly MediaPoolItem[];
@@ -98,6 +110,7 @@ export type SessionAction =
       readonly poolItemId: string;
       readonly splitPolicy?: SplitPolicy;
       readonly minViableSliceMin?: number;
+      readonly earliestStartMin?: number;
     }
   | {
       readonly type: "RETURN_CLIP_TO_POOL";
@@ -123,13 +136,34 @@ export type SessionAction =
   | {
       readonly type: "SET_MOBILE_ZOOM";
       readonly mobileZoom: MobileZoomPreset;
+    }
+  | {
+      readonly type: "SET_VIEWPORT_WINDOW";
+      readonly viewportStartMin: number;
+      readonly viewportSpanMin: number;
+    }
+  | {
+      readonly type: "PAN_VIEWPORT";
+      readonly deltaMin: number;
+    }
+  | {
+      readonly type: "FOCUS_WEEK_DAY";
+      readonly dayOffset: number;
+      readonly zoomSpanMin?: number;
+    }
+  | {
+      readonly type: "TOGGLE_COMPRESS_NIGHTS";
     };
 
 export function createTimelineSession(params: {
   readonly dayDate?: string;
+  readonly horizonDays?: number;
   readonly dayInPointMin: number;
   readonly dayOutPointMin: number;
   readonly playheadMin: number;
+  readonly viewportStartMin?: number;
+  readonly viewportSpanMin?: number;
+  readonly compressNightHours?: boolean;
   readonly anchors: readonly SessionAnchor[];
   readonly storyline: readonly StorylineTask[];
   readonly mediaPool?: readonly MediaPoolItem[];
@@ -137,20 +171,49 @@ export function createTimelineSession(params: {
   readonly mobileZoom?: MobileZoomPreset;
   readonly durationObservations?: readonly DurationObservation[];
 }): TimelineSessionState {
+  const inferredHorizonDays =
+    params.horizonDays ??
+    (params.dayOutPointMin > MINUTES_PER_DAY
+      ? Math.floor((params.dayOutPointMin - 1) / MINUTES_PER_DAY) + 1
+      : 1);
+  const horizonDays = Math.max(1, Math.min(14, Math.trunc(inferredHorizonDays)));
+  const totalCalendarSpanMin =
+    horizonDays > 1
+      ? horizonDays * MINUTES_PER_DAY
+      : Math.max(1, params.dayOutPointMin - params.dayInPointMin);
+  const defaultViewportStart = horizonDays > 1 ? 0 : params.dayInPointMin;
+  const rawSpan = params.viewportSpanMin ?? totalCalendarSpanMin;
+  const clampedViewport = clampViewportWindow(
+    params.viewportStartMin ?? defaultViewportStart,
+    rawSpan,
+    horizonDays,
+    params.dayInPointMin,
+    params.dayOutPointMin,
+  );
+
+  const nightAnchors = buildNightOffHoursAnchors(
+    horizonDays,
+    DEFAULT_DAILY_IN_MIN,
+    DEFAULT_DAILY_OUT_MIN,
+  );
   const layout = solveTimeline({
     dayInPointMin: params.dayInPointMin,
     dayOutPointMin: params.dayOutPointMin,
     playheadMin: params.playheadMin,
-    anchors: params.anchors,
+    anchors: nightAnchors.length > 0 ? [...params.anchors, ...nightAnchors] : params.anchors,
     clips: params.storyline,
   });
 
   return {
     mode: "PLANNING",
     dayDate: params.dayDate ?? DEFAULT_DAY_DATE,
+    horizonDays,
     dayInPointMin: params.dayInPointMin,
     dayOutPointMin: params.dayOutPointMin,
     playheadMin: params.playheadMin,
+    viewportStartMin: clampedViewport.viewportStartMin,
+    viewportSpanMin: clampedViewport.viewportSpanMin,
+    compressNightHours: params.compressNightHours ?? horizonDays > 1,
     anchors: params.anchors,
     storyline: params.storyline,
     mediaPool: params.mediaPool ?? [],
@@ -435,14 +498,25 @@ export function applySessionAction(
       const splitPolicy: SplitPolicy = action.splitPolicy ?? "AUTO_SPLIT";
       const clipId = allocateUniqueId(poolItem.id, state.storyline, remainingPool);
 
-      const promotedTask: StorylineTask = {
-        id: clipId,
-        title: poolItem.title,
-        firstFrame: poolItem.firstFrame,
-        targetDurationMin,
-        minViableSliceMin,
-        splitPolicy,
-      };
+      const promotedTask: StorylineTask =
+        action.earliestStartMin !== undefined && action.earliestStartMin > 0
+          ? {
+              id: clipId,
+              title: poolItem.title,
+              firstFrame: poolItem.firstFrame,
+              targetDurationMin,
+              minViableSliceMin,
+              splitPolicy,
+              earliestStartMin: Math.trunc(action.earliestStartMin),
+            }
+          : {
+              id: clipId,
+              title: poolItem.title,
+              firstFrame: poolItem.firstFrame,
+              targetDurationMin,
+              minViableSliceMin,
+              splitPolicy,
+            };
 
       return commitMutation(
         state,
@@ -525,7 +599,9 @@ export function applySessionAction(
       };
     }
     case "IMPORT_ICS_TEXT": {
-      const parsed = parseICSFeed(action.rawIcs, action.targetDate);
+      const targetForParse =
+        action.targetDate ?? (state.horizonDays > 1 ? state.dayDate : undefined);
+      const parsed = parseICSFeed(action.rawIcs, targetForParse, state.horizonDays);
       const importedIds = new Set(parsed.anchors.map((a) => a.id));
       const mergedAnchors: SessionAnchor[] = [
         ...state.anchors.filter((existing) => !importedIds.has(existing.id)),
@@ -584,6 +660,69 @@ export function applySessionAction(
         mobileZoom: action.mobileZoom,
       };
     }
+    case "SET_VIEWPORT_WINDOW": {
+      const clamped = clampViewportWindow(
+        action.viewportStartMin,
+        action.viewportSpanMin,
+        state.horizonDays,
+        state.dayInPointMin,
+        state.dayOutPointMin,
+      );
+      if (
+        clamped.viewportStartMin === state.viewportStartMin &&
+        clamped.viewportSpanMin === state.viewportSpanMin
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        viewportStartMin: clamped.viewportStartMin,
+        viewportSpanMin: clamped.viewportSpanMin,
+      };
+    }
+    case "PAN_VIEWPORT": {
+      const clamped = clampViewportWindow(
+        state.viewportStartMin + Math.trunc(action.deltaMin),
+        state.viewportSpanMin,
+        state.horizonDays,
+        state.dayInPointMin,
+        state.dayOutPointMin,
+      );
+      if (clamped.viewportStartMin === state.viewportStartMin) {
+        return state;
+      }
+      return {
+        ...state,
+        viewportStartMin: clamped.viewportStartMin,
+      };
+    }
+    case "FOCUS_WEEK_DAY": {
+      const safeDay = Math.max(0, Math.min(state.horizonDays - 1, Math.trunc(action.dayOffset)));
+      const targetSpan = action.zoomSpanMin ?? state.viewportSpanMin;
+      const dayCenter = safeDay * MINUTES_PER_DAY + Math.floor(MINUTES_PER_DAY / 2);
+      const desiredStart =
+        targetSpan <= MINUTES_PER_DAY
+          ? safeDay * MINUTES_PER_DAY
+          : dayCenter - Math.floor(targetSpan / 2);
+      const clamped = clampViewportWindow(
+        desiredStart,
+        targetSpan,
+        state.horizonDays,
+        state.dayInPointMin,
+        state.dayOutPointMin,
+      );
+      return {
+        ...state,
+        viewportStartMin: clamped.viewportStartMin,
+        viewportSpanMin: clamped.viewportSpanMin,
+      };
+    }
+    case "TOGGLE_COMPRESS_NIGHTS": {
+      return {
+        ...state,
+        compressNightHours: !state.compressNightHours,
+      };
+    }
   }
 }
 
@@ -593,27 +732,70 @@ export function resolveVisibleTimeWindow(params: {
   readonly playheadMin: number;
   readonly viewLayout: ViewLayout;
   readonly mobileZoom: MobileZoomPreset;
+  readonly horizonDays?: number;
+  readonly viewportStartMin?: number;
+  readonly viewportSpanMin?: number;
 }): { readonly windowStartMin: number; readonly windowEndMin: number } {
-  const daySpan = Math.max(1, params.dayOutPointMin - params.dayInPointMin);
-  if (params.viewLayout === "DESKTOP_HORIZONTAL" || params.mobileZoom === "FULL_DAY") {
+  const horizonDays = params.horizonDays ?? 1;
+  const minBound = horizonDays > 1 ? 0 : params.dayInPointMin;
+  const maxBound = horizonDays > 1 ? horizonDays * MINUTES_PER_DAY : params.dayOutPointMin;
+  const totalSpan = Math.max(1, maxBound - minBound);
+
+  if (params.viewLayout === "DESKTOP_HORIZONTAL") {
+    if (params.viewportStartMin !== undefined && params.viewportSpanMin !== undefined) {
+      const clamped = clampViewportWindow(
+        params.viewportStartMin,
+        params.viewportSpanMin,
+        horizonDays,
+        params.dayInPointMin,
+        params.dayOutPointMin,
+      );
+      return {
+        windowStartMin: clamped.viewportStartMin,
+        windowEndMin: clamped.viewportStartMin + clamped.viewportSpanMin,
+      };
+    }
     return {
-      windowStartMin: params.dayInPointMin,
-      windowEndMin: params.dayOutPointMin,
+      windowStartMin: minBound,
+      windowEndMin: maxBound,
+    };
+  }
+
+  if (params.mobileZoom === "CONTINUOUS_WEEK") {
+    return {
+      windowStartMin: minBound,
+      windowEndMin: maxBound,
+    };
+  }
+  if (params.mobileZoom === "FULL_DAY") {
+    if (horizonDays <= 1) {
+      return {
+        windowStartMin: params.dayInPointMin,
+        windowEndMin: params.dayOutPointMin,
+      };
+    }
+    const currentDay = Math.min(
+      horizonDays - 1,
+      Math.max(0, Math.floor(params.playheadMin / MINUTES_PER_DAY)),
+    );
+    return {
+      windowStartMin: currentDay * MINUTES_PER_DAY,
+      windowEndMin: (currentDay + 1) * MINUTES_PER_DAY,
     };
   }
 
   const targetSpan =
-    params.mobileZoom === "FOCUS_2H" ? Math.min(120, daySpan) : Math.min(480, daySpan);
+    params.mobileZoom === "FOCUS_2H" ? Math.min(120, totalSpan) : Math.min(480, totalSpan);
 
   const half = Math.floor(targetSpan / 2);
   let start = Math.trunc(params.playheadMin) - half;
-  if (start < params.dayInPointMin) {
-    start = params.dayInPointMin;
+  if (start < minBound) {
+    start = minBound;
   }
   let end = start + targetSpan;
-  if (end > params.dayOutPointMin) {
-    end = params.dayOutPointMin;
-    start = Math.max(params.dayInPointMin, end - targetSpan);
+  if (end > maxBound) {
+    end = maxBound;
+    start = Math.max(minBound, end - targetSpan);
   }
 
   return {
@@ -622,10 +804,28 @@ export function resolveVisibleTimeWindow(params: {
   };
 }
 
+function clampViewportWindow(
+  rawStartMin: number,
+  rawSpanMin: number,
+  horizonDays: number,
+  dayInPointMin: number,
+  dayOutPointMin: number,
+): { readonly viewportStartMin: number; readonly viewportSpanMin: number } {
+  const minBound = horizonDays > 1 ? 0 : dayInPointMin;
+  const maxBound = horizonDays > 1 ? horizonDays * MINUTES_PER_DAY : dayOutPointMin;
+  const maxSpan = Math.max(MIN_VIEWPORT_SPAN_MIN, maxBound - minBound);
+  const span = Math.max(MIN_VIEWPORT_SPAN_MIN, Math.min(maxSpan, Math.trunc(rawSpanMin)));
+  const start = Math.max(minBound, Math.min(maxBound - span, Math.trunc(rawStartMin)));
+  return {
+    viewportStartMin: start,
+    viewportSpanMin: span,
+  };
+}
+
 function computeInlineGhostPreview(
   state: Pick<
     TimelineSessionState,
-    "dayInPointMin" | "dayOutPointMin" | "playheadMin" | "anchors" | "storyline"
+    "horizonDays" | "dayInPointMin" | "dayOutPointMin" | "playheadMin" | "anchors" | "storyline"
   >,
   clipId: string,
 ):
@@ -651,11 +851,16 @@ function computeInlineGhostPreview(
     };
   });
 
+  const nightAnchors = buildNightOffHoursAnchors(
+    state.horizonDays,
+    DEFAULT_DAILY_IN_MIN,
+    DEFAULT_DAILY_OUT_MIN,
+  );
   const altLayout = solveTimeline({
     dayInPointMin: state.dayInPointMin,
     dayOutPointMin: state.dayOutPointMin,
     playheadMin: state.playheadMin,
-    anchors: state.anchors,
+    anchors: nightAnchors.length > 0 ? [...state.anchors, ...nightAnchors] : state.anchors,
     clips: alternateClips,
   });
 
@@ -718,11 +923,16 @@ function commitMutation(
 }
 
 function recomputeLayout(state: TimelineSessionState): TimelineSessionState {
+  const nightAnchors = buildNightOffHoursAnchors(
+    state.horizonDays,
+    DEFAULT_DAILY_IN_MIN,
+    DEFAULT_DAILY_OUT_MIN,
+  );
   const layout = solveTimeline({
     dayInPointMin: state.dayInPointMin,
     dayOutPointMin: state.dayOutPointMin,
     playheadMin: state.playheadMin,
-    anchors: state.anchors,
+    anchors: nightAnchors.length > 0 ? [...state.anchors, ...nightAnchors] : state.anchors,
     clips: state.storyline,
   });
   return { ...state, layout };
@@ -759,7 +969,10 @@ function slugifyIdentifier(raw: string): string {
   return slug.length > 0 ? slug : "item";
 }
 
-export function formatTimecodeMin(totalMinutes: number): string {
+export function formatTimecodeMin(totalMinutes: number, horizonDays: number = 1): string {
+  if (horizonDays > 1) {
+    return formatWeekMinuteLabel(totalMinutes, horizonDays);
+  }
   const normalized = Math.max(0, Math.trunc(totalMinutes));
   const hours = Math.floor(normalized / 60);
   const mins = normalized % 60;

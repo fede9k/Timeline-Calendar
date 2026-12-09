@@ -13,7 +13,9 @@ describe("App Surface Isolation (PLANNING Modalità Montaggio vs EXECUTING Modal
     expect(html).toContain("Importa File .ics");
     expect(html).toContain("Carica Feed .ics Demo");
     expect(html).toContain("Cassetto Media Pool (Non Montati)");
-    expect(html).toContain("Cassetto Fine Giornata (Pronti per il Montaggio di Domani)");
+    expect(html).toContain("Cassetto Fine Giornata / Settimana");
+    expect(html).toContain("Settimana Continua (7g)");
+    expect(html).toContain("3 Giorni Continui");
     expect(html).toContain("Desktop Orizzontale NLE");
     expect(html).toContain("Mobile Verticale 1-Pollice");
   });
@@ -52,6 +54,7 @@ describe("App Surface Isolation (PLANNING Modalità Montaggio vs EXECUTING Modal
 
     // Zero timeline / editing / import / pool / zoom clutter
     expect(html).not.toContain("<canvas");
+    expect(html).not.toContain("Settimana Continua (7g)");
     expect(html).not.toContain("Cassetto Media Pool");
     expect(html).not.toContain("Cassetto Fine Giornata");
     expect(html).not.toContain("Importa File .ics");

@@ -27,6 +27,7 @@ export interface StorylineClip {
   readonly targetDurationMin: number;
   readonly minViableSliceMin: number;
   readonly splitPolicy: SplitPolicy;
+  readonly earliestStartMin?: number;
 }
 
 export interface ScheduledSlice {
@@ -110,7 +111,11 @@ export function solveTimeline(input: SolveInput): SolveOutput {
   const obstacles = mergeBlockedIntervals(rawObstacles);
 
   for (const clip of input.clips) {
-    if (clip.targetDurationMin <= 0 || clip.minViableSliceMin < 1) {
+    if (
+      clip.targetDurationMin <= 0 ||
+      clip.minViableSliceMin < 1 ||
+      (clip.earliestStartMin !== undefined && clip.earliestStartMin < 0)
+    ) {
       throw new Error(`Invalid clip durations on clip "${clip.id}".`);
     }
   }
@@ -120,6 +125,9 @@ export function solveTimeline(input: SolveInput): SolveOutput {
   const overflowPool: OverflowItem[] = [];
 
   for (const clip of input.clips) {
+    if (clip.earliestStartMin !== undefined && clip.earliestStartMin > cursor) {
+      cursor = clip.earliestStartMin;
+    }
     let remaining = clip.targetDurationMin;
     let sliceIndex = 0;
 
