@@ -1,18 +1,21 @@
 ---
 trigger: glob
 globs: "**/web/**"
-description: "TypeScript strictness, 60fps HTML5 Canvas 2D timeline rendering, and PLANNING/EXECUTING UX FSM invariants for web/"
+description: "TypeScript strictness, 60fps HTML5 Canvas 2D multi-track horizontal calendar rendering, and Obsidian Studio NLE Design System invariants for web/"
 ---
 
-# Frontend NLE & Cognitive Ergonomics Invariants (`web/`)
+# Frontend Horizontal Multi-Track NLE Calendar Invariants (`web/`)
 
-1. **Strict Type Safety**: Never use `any`, `@ts-ignore`, or unchecked array indexing (`noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` are enforced).
-2. **Domain Isolation & Solver Parity**:
-   - `web/src/domain/` must remain 100% framework-free (zero imports from `react`, DOM APIs, `../adapters`, or `../app`).
-   - `web/src/domain/solver.ts` must produce bit-identical results to `backend/internal/domain/solver` on `specs/magnetic-solver-cases.json`.
-3. **60fps Proportional Canvas 2D Performance**:
-   - Compute layout coordinates from integer epoch minutes (`number`), avoiding per-frame `new Date()` allocations or DOM layout thrashing.
-   - Render a **1D Primary Magnetic Storyline** alongside **Timecode Anchors (with J/L pre/post buffer handles)** and **Past-Dimming Playhead**; never introduce arbitrary parallel multi-track flexible task lanes.
-4. **Cognitive Ergonomics & Non-Punitive UX**:
-   - Maintain strict state separation between **Edit Mode (`PLANNING`)** and **Play Mode (`EXECUTING`)**. In `EXECUTING`, hide the full timeline grid to eliminate meta-procrastination, surfacing only the active block, *First Frame* trigger, silent spatial progress, and atomic actions (`+15m`, `Complete Early`, `Micro-Slice 5m`).
-   - Clips pushed past `dayOutPointMin` transition neutrally to `OVERFLOW_POOL`—never render punitive red failure badges or broken streaks.
+1. **Strict Type Safety & Clean Modularity**:
+   - Never use `any`, `@ts-ignore`, non-null assertions (`!`), or unchecked array indexing (`noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` are enforced).
+   - Keep React components small, single-responsibility, and free of ad-hoc inline `style={{ ... }}` dictionaries (use semantic CSS Custom Properties / design tokens; reserve inline styles strictly for dynamic runtime geometry such as synchronized track row heights `height: row.heightPx`).
+2. **Domain Isolation & Cross-Language Parity**:
+   - `web/src/domain/` must remain 100% framework-free (zero imports from `react`, `react-dom`, CSS, DOM APIs, `../adapters`, or `../app`).
+   - `web/src/domain/trackLayout.ts` (`packSubLanes`) must produce bit-identical results to `backend/internal/domain/tracklayout` on `specs/track-lane-packing-cases.json`.
+3. **60fps Full-Viewport Multi-Track Canvas 2D & Fixed-Time Calendar Physics**:
+   - Full-viewport NLE layout (`100vw × 100vh`, `overflow: hidden`, zero page scroll).
+   - X-axis is continuous horizontal civil wall-clock time (`civilTime.ts` integer epoch minutes); Y-axis is sticky `Tutto il giorno` + Calendar Tracks (`CalendarTrack`) with automatic sub-lane stacking for overlapping events.
+   - Events preserve 100% Google Calendar fixed-time semantics (never automatically ripple or displace unrelated events); support direct NLE manipulation (`Selezione [A]`, `[` / `]` edge trim, `Lametta [B]` split, `Mano [H]` pan, `Snap [N]` edge alignment, cursor-anchored wheel zoom, panoramic minimap lens, and 50-level coalesced Undo/Redo).
+4. **CSP `'self'`, GDPR & Design Craft**:
+   - Respect `Content-Security-Policy: default-src 'self'` (never load external CDN fonts/scripts and never read/write `localStorage` or `sessionStorage`).
+   - Enforce `font-variant-numeric: tabular-nums` on all timecodes/durations and `1.5px`-stroke vector SVG iconography (never Unicode/ASCII symbol hacks).
