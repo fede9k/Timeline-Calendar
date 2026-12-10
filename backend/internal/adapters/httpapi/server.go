@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/fede9k/Timeline-Calendar/backend/internal/adapters/calendarstore"
 	"github.com/fede9k/Timeline-Calendar/backend/internal/adapters/crypto"
 	"github.com/fede9k/Timeline-Calendar/backend/internal/adapters/ics"
 	"github.com/fede9k/Timeline-Calendar/backend/internal/adapters/postgres"
@@ -19,9 +20,10 @@ import (
 )
 
 const (
-	maxJSONBodyBytes   = 64 * 1024       // 64 KiB DoS ceiling for JSON commands and solve-preview
-	maxDeleteBodyBytes = 4 * 1024        // 4 KiB DoS ceiling for DELETE /api/v1/tenant
-	maxICSBodyBytes    = ics.MaxICSBytes // 1 MiB DoS ceiling for .ics feed uploads
+	maxJSONBodyBytes     = 64 * 1024       // 64 KiB DoS ceiling for JSON commands and solve-preview
+	maxCalendarBodyBytes = 256 * 1024      // 256 KiB DoS ceiling for multi-track calendar mutations/seed
+	maxDeleteBodyBytes   = 4 * 1024        // 4 KiB DoS ceiling for DELETE /api/v1/tenant
+	maxICSBodyBytes      = ics.MaxICSBytes // 1 MiB DoS ceiling for .ics feed uploads
 
 	maxPreviewEntities = 2000
 	minPreviewMinute   = -1_000_000
@@ -29,8 +31,9 @@ const (
 )
 
 type apiServer struct {
-	cipher ports.EnvelopeCipher
-	store  ports.WorkspaceStore
+	cipher   ports.EnvelopeCipher
+	store    ports.WorkspaceStore
+	calStore ports.CalendarStore
 }
 
 type importICSRequest struct {
@@ -67,12 +70,15 @@ func NewHandlerWithDeps(cipher ports.EnvelopeCipher, store ports.WorkspaceStore)
 	}
 
 	srv := &apiServer{
-		cipher: cipher,
-		store:  store,
+		cipher:   cipher,
+		store:    store,
+		calStore: calendarstore.NewStore(cipher),
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealthz)
+	mux.HandleFunc("GET /api/v1/calendar", srv.handleGetCalendar)
+	mux.HandleFunc("POST /api/v1/calendar/mutations", srv.handlePostCalendarMutation)
 	mux.HandleFunc("POST /api/v1/timeline/solve-preview", handleSolvePreview)
 	mux.HandleFunc("GET /api/v1/workspaces/{day}", srv.handleGetWorkspace)
 	mux.HandleFunc("POST /api/v1/workspaces/{day}/commands", srv.handlePostCommand)
@@ -224,6 +230,40 @@ func (s *apiServer) handleImportICS(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, snap)
 }
 
+func (s *apiServer) handleGetCalendar(w http.ResponseWriter, r *http.Request) {
+	tenantID, ok := requireTenantID(w, r)
+	if !ok {
+		return
+	}
+	snap, err := s.calStore.GetCalendar(r.Context(), tenantID)
+	if err != nil {
+		writeWorkspaceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
+func (s *apiServer) handlePostCalendarMutation(w http.ResponseWriter, r *http.Request) {
+	tenantID, ok := requireTenantID(w, r)
+	if !ok {
+		return
+	}
+	rawBody, ok := readBoundedBody(w, r, maxCalendarBodyBytes, "request payload exceeds 256 KiB limit")
+	if !ok {
+		return
+	}
+	var mut ports.CalendarMutation
+	if !decodeStrictJSON(w, rawBody, &mut) {
+		return
+	}
+	snap, err := s.calStore.ApplyMutation(r.Context(), tenantID, mut)
+	if err != nil {
+		writeWorkspaceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
 func (s *apiServer) handleDeleteTenant(w http.ResponseWriter, r *http.Request) {
 	tenantID, ok := requireTenantID(w, r)
 	if !ok {
@@ -233,6 +273,10 @@ func (s *apiServer) handleDeleteTenant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := s.calStore.EraseTenant(r.Context(), tenantID); err != nil {
+		writeWorkspaceError(w, err)
+		return
+	}
 	if err := s.store.EraseTenant(r.Context(), tenantID); err != nil {
 		writeWorkspaceError(w, err)
 		return

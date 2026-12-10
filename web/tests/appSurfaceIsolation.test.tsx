@@ -1,65 +1,58 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { App } from "../src/app/App";
-import { applySessionAction, createTimelineSession } from "../src/domain/sessionFsm";
+import { createCalendarSession } from "../src/domain/calendarSession";
+import { civilDateTimeToMin, daysFromCivil } from "../src/domain/civilTime";
 
-describe("App Surface Isolation (PLANNING Modalità Montaggio vs EXECUTING Modalità Esecuzione)", () => {
-  it("exposes proportional Canvas, Annulla/Ripeti, Media Pool, Zero-Modal .ics controls, and non-punitive Overflow Pool in Edit Mode", () => {
-    const html = renderToStaticMarkup(<App />);
+describe("Full-Viewport Horizontal Multi-Track NLE Calendar UI", () => {
+  it("renders full-screen NLE toolbar, calendar tracks, and zero task-scheduler jargon by default", () => {
+    const today = daysFromCivil(2026, 12, 10);
+    const initial = createCalendarSession({
+      todayDayIndex: today,
+      nowEpochMin: civilDateTimeToMin(2026, 12, 10, 10, 30),
+    });
 
-    expect(html).toContain("<canvas");
-    expect(html).toContain("Annulla");
-    expect(html).toContain("Ripeti");
-    expect(html).toContain("Importa File .ics");
-    expect(html).toContain("Carica Feed .ics Demo");
-    expect(html).toContain("Cassetto Media Pool (Non Montati)");
-    expect(html).toContain("Cassetto Fine Giornata / Settimana");
-    expect(html).toContain("Settimana Continua (7g)");
-    expect(html).toContain("3 Giorni Continui");
-    expect(html).toContain("Desktop Orizzontale NLE");
-    expect(html).toContain("Mobile Verticale 1-Pollice");
+    const html = renderToStaticMarkup(<App initialState={initial} />);
+
+    // Core NLE + Google Calendar controls present
+    expect(html).toContain("Timeline Calendar");
+    expect(html).toContain("Oggi");
+    expect(html).toContain("Selezione");
+    expect(html).toContain("Lametta");
+    expect(html).toContain("Mano");
+    expect(html).toContain("CALENDARI / TRACCE");
+    expect(html).toContain("Tutto il giorno");
+    expect(html).toContain("Lavoro &amp; Riunioni");
+    expect(html).toContain("Personale");
+
+    // Inspector stays closed until an event is selected
+    expect(html).not.toContain("ISPETTORE EVENTO");
+
+    // Zero task-manager / auto-scheduler jargon anywhere in the rendered HTML
+    expect(html).not.toContain("Primo Frame");
+    expect(html).not.toContain("Micro-Taglio");
+    expect(html).not.toContain("Specchio Durata");
+    expect(html).not.toContain("MODALITÀ ESECUZIONE");
   });
 
-  it("hides timeline Canvas and all editing/pool/import/zoom controls in Play Mode (EXECUTING)", () => {
-    const base = createTimelineSession({
-      dayInPointMin: 540,
-      dayOutPointMin: 1140,
-      playheadMin: 540,
-      anchors: [],
-      storyline: [
-        {
-          id: "focus-1",
-          title: "Verifica AEAD Dual-Layer",
-          firstFrame: "Apri envelope.go SealRecord()",
-          targetDurationMin: 45,
-          minViableSliceMin: 15,
-          splitPolicy: "AUTO_SPLIT",
-        },
-      ],
+  it("opens the right-hand FCPX Event Inspector with Google Calendar fields when an event is selected", () => {
+    const today = daysFromCivil(2026, 12, 10);
+    const base = createCalendarSession({
+      todayDayIndex: today,
+      nowEpochMin: civilDateTimeToMin(2026, 12, 10, 10, 30),
     });
-    const executingState = applySessionAction(base, { type: "ENTER_PLAY_MODE" });
-    const html = renderToStaticMarkup(<App initialState={executingState} />);
+    const selectedId = base.events[2]?.id ?? null;
+    const withSelection = {
+      ...base,
+      selectedEventId: selectedId,
+    };
 
-    // Strictly isolated Play Mode surface in Italian
-    expect(html).toContain("MODALITÀ ESECUZIONE");
-    expect(html).toContain("Verifica AEAD Dual-Layer");
-    expect(html).toContain("Apri envelope.go SealRecord()");
-    expect(html).toContain("Primo Frame (Azione Fisica Immediata)");
-    expect(html).toContain("Avanzamento Spaziale Silenzioso");
-    expect(html).toContain("Annulla");
-    expect(html).toContain("Torna al Montaggio");
-    expect(html).toContain("+15m Spingi (Ripple)");
-    expect(html).toContain("Completato Prima (Recupera)");
-    expect(html).toContain("Micro-Taglio 5m");
-
-    // Zero timeline / editing / import / pool / zoom clutter
-    expect(html).not.toContain("<canvas");
-    expect(html).not.toContain("Settimana Continua (7g)");
-    expect(html).not.toContain("Cassetto Media Pool");
-    expect(html).not.toContain("Cassetto Fine Giornata");
-    expect(html).not.toContain("Importa File .ics");
-    expect(html).not.toContain("Carica Feed .ics Demo");
-    expect(html).not.toContain("Desktop Orizzontale NLE");
-    expect(html).not.toContain("Mobile Verticale 1-Pollice");
+    const html = renderToStaticMarkup(<App initialState={withSelection} />);
+    expect(html).toContain("ISPETTORE EVENTO");
+    expect(html).toContain("Titolo evento");
+    expect(html).toContain("Calendario / Traccia");
+    expect(html).toContain("Ricorrenza");
+    expect(html).toContain("Luogo / Link chiamata");
+    expect(html).toContain("Invitati");
   });
 });

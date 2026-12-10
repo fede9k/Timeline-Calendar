@@ -5,15 +5,16 @@
 Timeline-Calendar adopts a strict **Hexagonal Modular Monolith** architecture split into two cleanly bounded deployable artifacts packaged into a single ~20 MB `distroless:nonroot` container for production (or run side-by-side in local development):
 
 1. **`backend/` (Go 1.27)**:
-   - `internal/domain`: Pure deterministic `1D Magnetic Layout Solver` (`solver`) and RFC 5545 classification & invariant models (`model`). Zero I/O dependencies.
-   - `internal/ports`: Interfaces owned by the domain (`EnvelopeCipher`, `TimelineRepository`, `ICSFeedImporter`, `SyncOutbox`).
+   - `internal/domain`: Pure deterministic Multi-Track Sub-Lane Overlap Packer (`tracklayout`), layout solver, and RFC 5545 classification models (`model`). Zero I/O dependencies.
+   - `internal/ports`: Interfaces owned by the domain (`EnvelopeCipher`, `CalendarStore`, `WorkspaceStore`, `ICSFeedImporter`, `SyncOutbox`).
    - `internal/adapters/crypto`: `AES-256-GCM` per-tenant DEK Envelope Encryption with canonical `AAD` and GDPR Crypto-Shredding.
-   - `internal/adapters/postgres`: `pgx/v5` transactional persistence enforcing PostgreSQL 17 `FORCE ROW LEVEL SECURITY` via `SET LOCAL app.current_tenant_id`.
-   - `internal/adapters/httpapi`: Hardened REST API (`net/http`) enforcing security headers, request body limits, and deterministic preview/command endpoints.
+   - `internal/adapters/calendarstore`: Multi-track fixed-time calendar store keeping zero plaintext PII in memory at rest (`calendar_tracks` + `calendar_events` sealed via `EnvelopeCipher`).
+   - `internal/adapters/postgres`: `pgx/v5` transactional persistence enforcing PostgreSQL 17 `FORCE ROW LEVEL SECURITY` (`0001` & `0002_calendar_tracks_and_events_rls.sql`) via `SET LOCAL app.current_tenant_id`.
+   - `internal/adapters/httpapi`: Hardened REST API (`net/http`) enforcing security headers, request body limits, and `/api/v1/calendar` + `/api/v1/calendar/mutations` endpoints.
 2. **`web/` (TypeScript Strict + HTML5 Canvas 2D + React 19)**:
-   - `src/domain`: Zero-dependency `1D Magnetic Layout Solver` (bit-identical to Go via `specs/magnetic-solver-cases.json`) and explicit `PLANNING` / `EXECUTING` finite state machine (`sessionFsm.ts`).
-   - `src/adapters/canvas`: High-DPI proportional 2D Canvas renderer operating directly on integer UTC epoch minutes (`< 2 ms` per frame).
-   - `src/app`: Minimal React 19 inspector, Media Pool / Non-Punitive Overflow drawer, and focused Play Mode (`EXECUTING`) surface.
+   - `src/domain`: Zero-dependency integer civil wall-clock calendar engine (`civilTime.ts`), multi-track sub-lane packer (`trackLayout.ts`, bit-identical to Go via `specs/track-lane-packing-cases.json`), bidirectional RFC 5545 `.ics` engine (`calendarIcs.ts`), and 50-level undoable NLE calendar state machine (`calendarSession.ts`).
+   - `src/adapters/canvas`: Full-viewport High-DPI 2D Canvas multi-track horizontal timeline + panoramic month navigator (`HorizontalCalendarCanvas.ts`).
+   - `src/app`: Full-screen (`100vw × 100vh`) NLE workspace with FCPX tool palette (`Selezione [A]`, `Lametta [B]`, `Mano [H]`, `Snap [N]`), synchronized left calendar track headers, and right-hand Google Calendar Event Inspector.
 
 ## 2. Threat Model & Security Controls
 

@@ -1,0 +1,55 @@
+{
+  "version": "1.0.0",
+  "cases": [
+    {
+      "name": "case_01_disjoint_events_share_single_sublane",
+      "events": [
+        { "id": "ev-b", "trackId": "work", "startMin": 660, "endMin": 720, "isAllDay": false },
+        { "id": "ev-a", "trackId": "work", "startMin": 540, "endMin": 600, "isAllDay": false },
+        { "id": "ev-c", "trackId": "work", "startMin": 600, "endMin": 660, "isAllDay": false }
+      ],
+      "expected": {
+        "laneCount": 1,
+        "placements": [
+          { "id": "ev-a", "subLane": 0 },
+          { "id": "ev-c", "subLane": 0 },
+          { "id": "ev-b", "subLane": 0 }
+        ]
+      }
+    },
+    {
+      "name": "case_02_overlapping_events_stack_and_reuse_freed_sublane",
+      "events": [
+        { "id": "ev-short", "trackId": "work", "startMin": 540, "endMin": 600, "isAllDay": false },
+        { "id": "ev-long", "trackId": "work", "startMin": 540, "endMin": 690, "isAllDay": false },
+        { "id": "ev-mid", "trackId": "work", "startMin": 570, "endMin": 630, "isAllDay": false },
+        { "id": "ev-reuse", "trackId": "work", "startMin": 600, "endMin": 660, "isAllDay": false }
+      ],
+      "expected": {
+        "laneCount": 3,
+        "placements": [
+          { "id": "ev-long", "subLane": 0 },
+          { "id": "ev-short", "subLane": 1 },
+          { "id": "ev-mid", "subLane": 2 },
+          { "id": "ev-reuse", "subLane": 1 }
+        ]
+      }
+    },
+    {
+      "name": "case_03_zero_duration_milestone_still_occupies_collision_minute",
+      "events": [
+        { "id": "ev-milestone", "trackId": "deadlines", "startMin": 720, "endMin": 720, "isAllDay": false },
+        { "id": "ev-overlap", "trackId": "deadlines", "startMin": 720, "endMin": 750, "isAllDay": false },
+        { "id": "ev-after", "trackId": "deadlines", "startMin": 721, "endMin": 780, "isAllDay": false }
+      ],
+      "expected": {
+        "laneCount": 2,
+        "placements": [
+          { "id": "ev-overlap", "subLane": 0 },
+          { "id": "ev-milestone", "subLane": 1 },
+          { "id": "ev-after", "subLane": 1 }
+        ]
+      }
+    }
+  ]
+}

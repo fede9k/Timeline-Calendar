@@ -3,19 +3,53 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Timeline-Calendar — Spazio di Lavoro NLE Magnetico 1D</title>
+    <title>Timeline Calendar — Calendario Orizzontale Multi-Traccia</title>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html,
+      body,
+      #root {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0b0f14;
+        color: #e2e8f0;
+        font-family:
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+      }
+      input,
+      textarea,
+      select,
+      button {
+        font-family: inherit;
+      }
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #0d1219;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #283447;
+        border-radius: 3px;
+      }
+    </style>
   </head>
-  <body
-    style="
-      margin: 0;
-      background: #0f1419;
-      color: #e6edf3;
-      font-family:
-        system-ui,
-        -apple-system,
-        sans-serif;
-    "
-  >
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/app/main.tsx"></script>
   </body>

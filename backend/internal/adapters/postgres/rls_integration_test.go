@@ -67,6 +67,33 @@ func TestMigration0001EnforcesForceRLSOnEveryTable(t *testing.T) {
 	}
 }
 
+func TestMigration0002EnforcesForceRLSOnCalendarTables(t *testing.T) {
+	t.Parallel()
+
+	migPath := filepath.Join("..", "..", "..", "migrations", "0002_calendar_tracks_and_events_rls.sql")
+	raw, err := os.ReadFile(migPath)
+	if err != nil {
+		t.Fatalf("read migration %s: %v", migPath, err)
+	}
+	sqlText := string(raw)
+
+	for _, tbl := range []string{"calendar_tracks", "calendar_events"} {
+		enableStmt := fmt.Sprintf("ALTER TABLE %s ENABLE ROW LEVEL SECURITY;", tbl)
+		forceStmt := fmt.Sprintf("ALTER TABLE %s FORCE ROW LEVEL SECURITY;", tbl)
+		policyStmt := fmt.Sprintf("ON %s", tbl)
+
+		if !strings.Contains(sqlText, enableStmt) {
+			t.Errorf("migration 0002 missing %q", enableStmt)
+		}
+		if !strings.Contains(sqlText, forceStmt) {
+			t.Errorf("migration 0002 missing %q", forceStmt)
+		}
+		if !strings.Contains(sqlText, policyStmt) {
+			t.Errorf("migration 0002 missing CREATE POLICY %q", policyStmt)
+		}
+	}
+}
+
 // TestLivePostgres17CrossTenantRLSIsolation executes against a real PostgreSQL 17 instance when TLC_TEST_DATABASE_URL is set (mandatory in Gitea Actions CI).
 func TestLivePostgres17CrossTenantRLSIsolation(t *testing.T) {
 	adminURL := os.Getenv("TLC_TEST_ADMIN_DATABASE_URL")
