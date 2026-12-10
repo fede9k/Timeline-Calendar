@@ -25,20 +25,24 @@ export interface UseTimelineCanvasesParams {
   readonly mainCanvasRef: RefObject<HTMLCanvasElement | null>;
   readonly minimapContainerRef: RefObject<HTMLDivElement | null>;
   readonly minimapCanvasRef: RefObject<HTMLCanvasElement | null>;
+  readonly trackSidebarScrollRef: RefObject<HTMLDivElement | null>;
 }
 
 export function useTimelineCanvases(p: UseTimelineCanvasesParams): {
   readonly canvasSize: { readonly w: number; readonly h: number };
+  readonly trackScrollViewportH: number;
 } {
   const [canvasSize, setCanvasSize] = useState<{ readonly w: number; readonly h: number }>({
     w: 1024,
     h: 620,
   });
+  const [trackScrollViewportH, setTrackScrollViewportH] = useState<number>(538);
   const [minimapWidth, setMinimapWidth] = useState<number>(1024);
 
   useEffect(() => {
     const mainEl = p.mainCanvasContainerRef.current;
     const miniEl = p.minimapContainerRef.current;
+    const scrollEl = p.trackSidebarScrollRef.current;
     if (typeof ResizeObserver === "undefined") return;
 
     const measure = (): void => {
@@ -54,14 +58,27 @@ export function useTimelineCanvases(p: UseTimelineCanvasesParams): {
           setMinimapWidth(Math.floor(rect.width));
         }
       }
+      if (scrollEl !== null) {
+        const h = scrollEl.clientHeight || Math.floor(scrollEl.getBoundingClientRect().height);
+        if (h > 0) {
+          setTrackScrollViewportH(h);
+        }
+      }
     };
 
     measure();
     const observer = new ResizeObserver(measure);
     if (mainEl !== null) observer.observe(mainEl);
     if (miniEl !== null) observer.observe(miniEl);
+    if (scrollEl !== null) observer.observe(scrollEl);
     return () => observer.disconnect();
-  }, [p.mainCanvasContainerRef, p.minimapContainerRef, p.state.selectedEventId]);
+  }, [
+    p.mainCanvasContainerRef,
+    p.minimapContainerRef,
+    p.state.selectedEventId,
+    p.state.tracks,
+    p.trackSidebarScrollRef,
+  ]);
 
   const minimapClips = useMemo(() => {
     const visibleTracks = p.state.tracks.filter((t) => t.visible);
@@ -167,5 +184,5 @@ export function useTimelineCanvases(p: UseTimelineCanvasesParams): {
     p.state.viewportStartMin,
   ]);
 
-  return { canvasSize };
+  return { canvasSize, trackScrollViewportH };
 }

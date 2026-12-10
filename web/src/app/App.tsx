@@ -7,7 +7,7 @@ import { PanoramicNavigatorBar } from "./components/PanoramicNavigatorBar";
 import { TopHeaderBar } from "./components/TopHeaderBar";
 import { TrackSidebar } from "./components/TrackSidebar";
 import { useCalendarWorkspace } from "./hooks/useCalendarWorkspace";
-import { computeCenteredPresetViewport } from "./nleUiUtils";
+import { computeCenteredPresetViewport, computePeriodStepDeltaMin } from "./nleUiUtils";
 
 export interface AppProps {
   readonly initialState?: CalendarSessionState;
@@ -25,7 +25,7 @@ export function App({ initialState }: AppProps = {}) {
   ).length;
 
   const stepPeriod = (direction: -1 | 1): void => {
-    const delta = direction * Math.max(180, Math.round(state.viewportSpanMin * 0.85));
+    const delta = direction * computePeriodStepDeltaMin(state.viewportSpanMin);
     ws.animateViewportTo(state.viewportStartMin + delta, state.viewportSpanMin);
   };
 

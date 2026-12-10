@@ -79,7 +79,7 @@ const TRIM_HANDLE_HIT_PX = 8;
 const CLIP_RAIL_WIDTH_PX = 3.5;
 const CLIP_RADIUS_PX = 6;
 const LATERAL_CALLOUT_MAX_CLIP_WIDTH_PX = 38;
-const LATERAL_CALLOUT_MIN_SIDE_WIDTH_PX = 44;
+const LATERAL_CALLOUT_MIN_SIDE_WIDTH_PX = 38;
 const LATERAL_CALLOUT_MIN_ADVANTAGE_PX = 20;
 
 export function canvasXToMinute(
@@ -679,7 +679,7 @@ export function renderHorizontalCalendarCanvas(
         }
       } else {
         const baseLabel =
-          dayPx >= 96 || compactMultiDayTier1
+          (dayPx >= 96 && availableSpanBudget >= 62) || compactMultiDayTier1
             ? formatDayRulerLabelItalian(d, false)
             : formatDayRulerLabelItalian(d, true);
 
@@ -1005,29 +1005,43 @@ function drawEventClipCard(
     ctx.fillRect(cardX + width - 3, notchTop, 1, notchH);
   }
 
-  // Crisp WCAG AAA/AA Typography inside clip card vs. anti-collision lateral callout for narrow multi-day/weekly/monthly pills
+  // Crisp WCAG AAA/AA Typography inside clip card vs. anti-collision lateral callout (right-preferred, left-fallback) for narrow pills
   const compactCardPad = width < 56;
   const textPadLeft = showTrimHandles ? 9.5 : compactCardPad ? 6.5 : 7.5;
   const textPadRight = showTrimHandles ? 8.5 : compactCardPad ? 3 : 4;
   const maxTextW = Math.max(0, width - textPadLeft - textPadRight);
   const nominalInternalTextW = Math.max(0, fullClipWidth - (fullClipWidth < 56 ? 9.5 : 11.5));
+  const minCalloutW = Math.max(
+    LATERAL_CALLOUT_MIN_SIDE_WIDTH_PX,
+    nominalInternalTextW + LATERAL_CALLOUT_MIN_ADVANTAGE_PX,
+  );
 
-  const calloutStartX = cardX + width + 6;
-  const rightBoundX = Math.min(canvasWidth, nextSameLaneClipX);
   const isNarrowTimedPill =
     !instance.isAllDay &&
     fullClipWidth < LATERAL_CALLOUT_MAX_CLIP_WIDTH_PX &&
     width < LATERAL_CALLOUT_MAX_CLIP_WIDTH_PX;
-  const availableSideW =
-    isNarrowTimedPill && calloutStartX >= 4 && calloutStartX >= prevCalloutRightX + 6
-      ? Math.min(184, rightBoundX - calloutStartX - 6)
+
+  const rightCalloutStartX = cardX + width + 6;
+  const rightBoundX = Math.min(canvasWidth, nextSameLaneClipX) - 6;
+  const rightAvailableW =
+    isNarrowTimedPill && rightCalloutStartX >= 4 && rightCalloutStartX >= prevCalloutRightX + 6
+      ? Math.min(184, Math.max(0, rightBoundX - rightCalloutStartX))
       : 0;
-  const useLateralCallout =
-    availableSideW >=
-    Math.max(
-      LATERAL_CALLOUT_MIN_SIDE_WIDTH_PX,
-      nominalInternalTextW + LATERAL_CALLOUT_MIN_ADVANTAGE_PX,
-    );
+  const useRightCallout = rightAvailableW >= minCalloutW;
+
+  const leftCalloutEndX = cardX - 5;
+  const leftBoundX = Math.max(4, prevCalloutRightX + 6);
+  const leftAvailableW =
+    isNarrowTimedPill && !useRightCallout && leftCalloutEndX <= canvasWidth - 4
+      ? Math.min(184, Math.max(0, leftCalloutEndX - leftBoundX))
+      : 0;
+  const useLeftCallout = !useRightCallout && leftAvailableW >= minCalloutW;
+  const useLateralCallout = useRightCallout || useLeftCallout;
+
+  if (useLateralCallout && instance.recurrence !== "NONE" && width >= 20) {
+    const glyphX = cardX + CLIP_RAIL_WIDTH_PX + Math.max(2, (width - CLIP_RAIL_WIDTH_PX - 9) / 2);
+    drawVectorRepeatGlyph(ctx, glyphX, y + Math.round(height / 2) - 4.5, palette.textSecondary);
+  }
 
   if (!useLateralCallout && maxTextW >= 16) {
     const hasRecurrence = instance.recurrence !== "NONE";
@@ -1132,22 +1146,44 @@ function drawEventClipCard(
     strokeRoundedRect(ctx, cardX, y, width, height, CLIP_RADIUS_PX);
   }
 
-  // Anti-collision lateral callout when clip card is a narrow pill in multi-day/weekly/monthly zoom
+  // Anti-collision lateral callout (right-side preferred, left-side fallback near right edge or right neighbor)
   let updatedCalloutRightX = Math.max(prevCalloutRightX, cardX + width);
-  if (useLateralCallout) {
+  if (useRightCallout) {
     ctx.font = isSelected ? T.fonts.calloutTitleSelected : T.fonts.calloutTitle;
     ctx.fillStyle = isSelected ? T.text.calloutSelected : T.text.calloutPrimary;
-    const wTitle = drawClippedText(ctx, instance.title, calloutStartX, y + 19, availableSideW);
+    const wTitle = drawClippedText(
+      ctx,
+      instance.title,
+      rightCalloutStartX,
+      y + 19,
+      rightAvailableW,
+    );
 
     ctx.font = T.fonts.calloutClock;
     ctx.fillStyle = T.text.calloutSecondary;
     const fullTimeRange = formatEventTimeRangeItalian(instance.startMin, instance.endMin, false);
     const timeRange =
-      ctx.measureText(fullTimeRange).width <= availableSideW
+      ctx.measureText(fullTimeRange).width <= rightAvailableW
         ? fullTimeRange
         : formatTimeOnlyMin(instance.startMin);
-    const wClock = drawClippedText(ctx, timeRange, calloutStartX, y + 34.5, availableSideW);
-    updatedCalloutRightX = calloutStartX + Math.max(wTitle, wClock);
+    const wClock = drawClippedText(ctx, timeRange, rightCalloutStartX, y + 34.5, rightAvailableW);
+    updatedCalloutRightX = Math.max(
+      updatedCalloutRightX,
+      rightCalloutStartX + Math.max(wTitle, wClock),
+    );
+  } else if (useLeftCallout) {
+    ctx.font = isSelected ? T.fonts.calloutTitleSelected : T.fonts.calloutTitle;
+    ctx.fillStyle = isSelected ? T.text.calloutSelected : T.text.calloutPrimary;
+    drawRightAlignedClippedText(ctx, instance.title, leftCalloutEndX, y + 19, leftAvailableW);
+
+    ctx.font = T.fonts.calloutClock;
+    ctx.fillStyle = T.text.calloutSecondary;
+    const fullTimeRange = formatEventTimeRangeItalian(instance.startMin, instance.endMin, false);
+    const timeRange =
+      ctx.measureText(fullTimeRange).width <= leftAvailableW
+        ? fullTimeRange
+        : formatTimeOnlyMin(instance.startMin);
+    drawRightAlignedClippedText(ctx, timeRange, leftCalloutEndX, y + 34.5, leftAvailableW);
   }
 
   ctx.restore();
@@ -1266,25 +1302,22 @@ function selectAdaptiveClockStep(pxPerHour: number): {
   return { minorMin: MINUTES_PER_DAY, labelMin: MINUTES_PER_DAY };
 }
 
-function drawClippedText(
+function clipTextToWidth(
   ctx: CanvasRenderingContext2D,
   text: string,
-  x: number,
-  y: number,
   maxWidth: number,
-): number {
+): { readonly clipped: string; readonly width: number } | null {
   if (maxWidth <= 4 || text.length === 0) {
-    return 0;
+    return null;
   }
   const fullW = ctx.measureText(text).width;
   if (fullW <= maxWidth) {
-    ctx.fillText(text, x, y);
-    return fullW;
+    return { clipped: text, width: fullW };
   }
   const ellipsis = "...";
   const ellW = ctx.measureText(ellipsis).width;
   if (ellW > maxWidth) {
-    return 0;
+    return null;
   }
 
   let lo = 0;
@@ -1298,9 +1331,41 @@ function drawClippedText(
       hi = mid - 1;
     }
   }
-  const clipped = lo > 0 ? `${text.slice(0, lo).trimEnd()}${ellipsis}` : ellipsis;
-  ctx.fillText(clipped, x, y);
-  return ctx.measureText(clipped).width;
+  if (lo === 0) {
+    return null;
+  }
+  const clipped = `${text.slice(0, lo).trimEnd()}${ellipsis}`;
+  return { clipped, width: ctx.measureText(clipped).width };
+}
+
+function drawClippedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+): number {
+  const fit = clipTextToWidth(ctx, text, maxWidth);
+  if (fit === null) {
+    return 0;
+  }
+  ctx.fillText(fit.clipped, x, y);
+  return fit.width;
+}
+
+function drawRightAlignedClippedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  rightEndX: number,
+  y: number,
+  maxWidth: number,
+): number {
+  const fit = clipTextToWidth(ctx, text, maxWidth);
+  if (fit === null) {
+    return 0;
+  }
+  ctx.fillText(fit.clipped, rightEndX - fit.width, y);
+  return fit.width;
 }
 
 function fillRoundedRect(

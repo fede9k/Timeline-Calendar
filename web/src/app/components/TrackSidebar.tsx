@@ -1,9 +1,14 @@
-import { type CSSProperties, type FormEvent, type RefObject, useRef, useState } from "react";
+import { type CSSProperties, type RefObject, useRef, useState } from "react";
 import { resolveTrackPalette } from "../../adapters/canvas/canvasTheme";
 import type { CalendarTrack } from "../../domain/calendarModel";
 import type { MultiTrackLayoutGeometry } from "../../domain/trackLayout";
 import { Icon } from "./Icon";
-import { HiddenTracksTray, type PopoverAnchorBox, TrackColorPopover } from "./TrackColorPopover";
+import {
+  AddTrackPopoverForm,
+  HiddenTracksTray,
+  type PopoverAnchorBox,
+  TrackColorPopover,
+} from "./TrackColorPopover";
 
 export interface TrackSidebarProps {
   readonly geometry: MultiTrackLayoutGeometry;
@@ -36,7 +41,6 @@ export function TrackSidebar({
   onRenameTrack,
   onDeleteTrack,
 }: TrackSidebarProps) {
-  const [newTrackName, setNewTrackName] = useState<string>("");
   const [colorPopover, setColorPopover] = useState<{
     readonly trackId: string;
     readonly anchorBox: PopoverAnchorBox;
@@ -44,16 +48,9 @@ export function TrackSidebar({
   const [renamingTrackId, setRenamingTrackId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState<string>("");
   const cancelRenameRef = useRef(false);
+  const addBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const hiddenTracks = allTracks.filter((t) => !t.visible);
-
-  const handleAddSubmit = (e: FormEvent): void => {
-    e.preventDefault();
-    if (newTrackName.trim().length === 0) return;
-    onAddTrack(newTrackName.trim());
-    setNewTrackName("");
-    onSetAddingTrack(false);
-  };
 
   const commitRename = (trackId: string): void => {
     if (cancelRenameRef.current) {
@@ -70,6 +67,7 @@ export function TrackSidebar({
       <div className="nle-sidebar-ruler-head" style={{ height: geometry.rulerHeightPx }}>
         <span className="nle-section-tag">CALENDARI / TRACCE</span>
         <button
+          ref={addBtnRef}
           type="button"
           className="nle-btn nle-btn-sm"
           onClick={() => onSetAddingTrack(!isAddingTrack)}
@@ -81,27 +79,12 @@ export function TrackSidebar({
       </div>
 
       {isAddingTrack && (
-        <form onSubmit={handleAddSubmit} className="nle-add-track-form">
-          <input
-            type="text"
-            autoFocus
-            className="nle-input"
-            value={newTrackName}
-            onChange={(e) => setNewTrackName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                onSetAddingTrack(false);
-              }
-            }}
-            placeholder="Nome calendario..."
-            aria-label="Nome nuovo calendario"
-          />
-          <button type="submit" className="nle-btn nle-btn-sm nle-btn-primary">
-            Crea
-          </button>
-        </form>
+        <AddTrackPopoverForm
+          topPx={geometry.rulerHeightPx + 4}
+          triggerRef={addBtnRef}
+          onAddTrack={onAddTrack}
+          onClose={() => onSetAddingTrack(false)}
+        />
       )}
 
       <div className="nle-sidebar-allday-row" style={{ height: geometry.allDayHeightPx }}>

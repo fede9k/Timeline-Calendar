@@ -1,7 +1,76 @@
-import { type CSSProperties, useEffect, useRef } from "react";
+import {
+  type CSSProperties,
+  type FormEvent,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { resolveTrackPalette, TRACK_PALETTES } from "../../adapters/canvas/canvasTheme";
 import type { CalendarTrack } from "../../domain/calendarModel";
 import { Icon } from "./Icon";
+
+export function AddTrackPopoverForm({
+  topPx,
+  triggerRef,
+  onAddTrack,
+  onClose,
+}: {
+  readonly topPx: number;
+  readonly triggerRef: RefObject<HTMLButtonElement | null>;
+  readonly onAddTrack: (name: string) => void;
+  readonly onClose: () => void;
+}) {
+  const [name, setName] = useState("");
+  const formRef = useRef<HTMLFormElement | null>(null);
+
+  useEffect(() => {
+    const onDown = (e: MouseEvent): void => {
+      const target = e.target as Node;
+      if (formRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      onClose();
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [onClose, triggerRef]);
+
+  const handleSubmit = (e: FormEvent): void => {
+    e.preventDefault();
+    if (name.trim().length === 0) return;
+    onAddTrack(name.trim());
+    setName("");
+    onClose();
+  };
+
+  return (
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      className="nle-add-track-form"
+      style={{ top: topPx }}
+    >
+      <input
+        type="text"
+        autoFocus
+        className="nle-input"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          }
+        }}
+        placeholder="Nome calendario..."
+        aria-label="Nome nuovo calendario"
+      />
+      <button type="submit" className="nle-btn nle-btn-sm nle-btn-primary">
+        Crea
+      </button>
+    </form>
+  );
+}
 
 export function HiddenTracksTray({
   hiddenTracks,

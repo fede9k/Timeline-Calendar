@@ -64,7 +64,7 @@ export function InspectorScheduleBounds({ event, onUpdateBounds }: InspectorSche
                 const nextStart = event.startMin + quarters * 15;
                 onUpdateBounds({
                   startMin: nextStart,
-                  endMin: Math.max(nextStart + 15, event.endMin),
+                  endMin: nextStart + durationMin,
                 });
               }}
               onCommitText={(txt) => {
@@ -72,7 +72,7 @@ export function InspectorScheduleBounds({ event, onUpdateBounds }: InspectorSche
                 if (parsed === null) return null;
                 onUpdateBounds({
                   startMin: parsed,
-                  endMin: Math.max(parsed + 15, event.endMin),
+                  endMin: parsed + durationMin,
                 });
                 return minToIsoDateAndTime(parsed).timeHHMM;
               }}

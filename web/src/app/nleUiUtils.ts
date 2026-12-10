@@ -4,6 +4,7 @@ import { MAX_VIEWPORT_SPAN_MIN, MIN_VIEWPORT_SPAN_MIN } from "../domain/calendar
 import {
   type CivilDate,
   civilDateTimeToMin,
+  dayIndexFromMin,
   daysFromCivil,
   daysInMonthCivil,
   MINUTES_PER_DAY,
@@ -131,6 +132,36 @@ export function computeJumpTodayStartMin(
     return todayDayIndex * MINUTES_PER_DAY;
   }
   return Math.round(nowEpochMin - viewportSpanMin * 0.35);
+}
+
+export function computePeriodStepDeltaMin(viewportSpanMin: number): number {
+  if (viewportSpanMin >= MINUTES_PER_DAY) {
+    return Math.max(1, Math.round(viewportSpanMin / MINUTES_PER_DAY)) * MINUTES_PER_DAY;
+  }
+  return Math.max(
+    MINUTES_PER_HOUR,
+    Math.round(viewportSpanMin / MINUTES_PER_HOUR) * MINUTES_PER_HOUR,
+  );
+}
+
+export function computeFocusedEventViewportStartMin(
+  event: Pick<CalendarEvent, "startMin" | "endMin">,
+  viewportSpanMin: number,
+): number {
+  const startDay = dayIndexFromMin(event.startMin);
+  if (viewportSpanMin === MINUTES_PER_DAY) {
+    const endDay = dayIndexFromMin(Math.max(event.startMin, event.endMin - 1));
+    if (startDay === endDay) {
+      return startDay * MINUTES_PER_DAY;
+    }
+  }
+  if (viewportSpanMin === MINUTES_PER_WEEK) {
+    return startOfWeekDayIndex(startDay) * MINUTES_PER_DAY;
+  }
+  if (viewportSpanMin >= 2 * MINUTES_PER_DAY) {
+    return dayIndexFromMin(Math.round(event.startMin - viewportSpanMin * 0.32)) * MINUTES_PER_DAY;
+  }
+  return Math.round(event.startMin - viewportSpanMin * 0.32);
 }
 
 export function triggerIcsDownload(

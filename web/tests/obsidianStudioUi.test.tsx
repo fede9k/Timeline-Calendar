@@ -14,7 +14,11 @@ import {
   resolveMainCanvasPointerDown,
 } from "../src/app/hooks/timelinePointerTransitions";
 import { shouldPersistCalendarAction } from "../src/app/hooks/useCalendarBackendSync";
-import { parseFlexibleDateQuery } from "../src/app/nleUiUtils";
+import {
+  computeFocusedEventViewportStartMin,
+  computePeriodStepDeltaMin,
+  parseFlexibleDateQuery,
+} from "../src/app/nleUiUtils";
 import { expandEventsInWindow } from "../src/domain/calendarModel";
 import { applyCalendarAction, createCalendarSession } from "../src/domain/calendarSession";
 import {
@@ -518,5 +522,34 @@ describe("Obsidian Studio Design System, Custom Controls & Interaction Edge Case
     });
     const sepHtml = renderToStaticMarkup(<App initialState={sepSession} />);
     expect(sepHtml).toContain("Settembre 2026  •  Lun 14 – Dom 20 Set");
+  });
+
+  it("steps calendar periods by exact whole days/weeks and aligns focused single-day events to midnight in Giorno view", () => {
+    expect(computePeriodStepDeltaMin(6 * 60)).toBe(6 * 60);
+    expect(computePeriodStepDeltaMin(MINUTES_PER_DAY)).toBe(MINUTES_PER_DAY);
+    expect(computePeriodStepDeltaMin(3 * MINUTES_PER_DAY)).toBe(3 * MINUTES_PER_DAY);
+    expect(computePeriodStepDeltaMin(MINUTES_PER_WEEK)).toBe(MINUTES_PER_WEEK);
+    expect(computePeriodStepDeltaMin(14 * MINUTES_PER_DAY)).toBe(14 * MINUTES_PER_DAY);
+    expect(computePeriodStepDeltaMin(30 * MINUTES_PER_DAY)).toBe(30 * MINUTES_PER_DAY);
+
+    const monDay = daysFromCivil(2026, 12, 7);
+    const wedDay = daysFromCivil(2026, 12, 9);
+    const wedEvent = {
+      startMin: wedDay * MINUTES_PER_DAY + 10 * 60,
+      endMin: wedDay * MINUTES_PER_DAY + 11 * 60,
+    };
+
+    // Giorno (1d) view snaps single-day event focus to 00:00 of Wednesday
+    expect(computeFocusedEventViewportStartMin(wedEvent, MINUTES_PER_DAY)).toBe(
+      wedDay * MINUTES_PER_DAY,
+    );
+    // Settimana (7d) view snaps event focus to Monday 00:00 of that week
+    expect(computeFocusedEventViewportStartMin(wedEvent, MINUTES_PER_WEEK)).toBe(
+      monDay * MINUTES_PER_DAY,
+    );
+    // 3g view snaps to a clean midnight boundary
+    expect(
+      computeFocusedEventViewportStartMin(wedEvent, 3 * MINUTES_PER_DAY) % MINUTES_PER_DAY,
+    ).toBe(0);
   });
 });

@@ -142,11 +142,12 @@ textarea {
   display: flex;
   align-items: center;
   gap: var(--p-space-2);
+  flex: 0 1 auto;
   min-width: 0;
 }
 
 .nle-header-actions {
-  flex: 0 1 auto;
+  flex: 0 3 auto;
 }
 
 .nle-brand {
@@ -229,9 +230,9 @@ textarea {
   position: relative;
   display: flex;
   align-items: center;
-  width: clamp(118px, calc(100vw - 1144px), 172px);
-  min-width: 112px;
-  flex-shrink: 1;
+  width: clamp(114px, calc(100vw - 1136px), 172px);
+  min-width: 104px;
+  flex-shrink: 4;
   height: var(--control-height-md);
   background: var(--bg-well);
   border: 1px solid var(--border-interactive);
@@ -660,12 +661,18 @@ textarea {
 }
 
 .nle-add-track-form {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  z-index: 45;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 10px;
-  background: var(--bg-well);
-  border-bottom: 1px solid var(--border-structural);
+  padding: 8px;
+  border-radius: var(--p-radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-interactive);
+  box-shadow: var(--shadow-popover);
 }
 
 .nle-sidebar-allday-row {

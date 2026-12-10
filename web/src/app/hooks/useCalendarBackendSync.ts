@@ -50,7 +50,9 @@ export function useCalendarBackendSync(
     events: CalendarSessionState["events"],
   ) => void;
 } {
-  const [syncStatus, setSyncStatus] = useState<BackendSyncStatus>("LOCAL_FIRST");
+  const [syncStatus, setSyncStatus] = useState<BackendSyncStatus>(() =>
+    typeof fetch === "function" ? "SYNCING" : "LOCAL_FIRST",
+  );
   const backendReadyRef = useRef<boolean>(false);
   const syncTimerRef = useRef<number | null>(null);
 

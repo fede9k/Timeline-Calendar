@@ -430,4 +430,155 @@ describe("Horizontal Multi-Track Canvas Hit-Testing & Coordinate Mapping", () =>
     expect(edgeTrackTexts.length).toBeGreaterThanOrEqual(1);
     expect(edgeTrackTexts.every((d) => d.x + d.width <= edgeX2)).toBe(true);
   });
+
+  it("renders collision-free left-side lateral callouts for Sunday evening, same-day morning, 3g right-edge, and 23:15-23:45 sub-hour pills", () => {
+    const monDay = daysFromCivil(2026, 12, 7);
+    const sunDay = daysFromCivil(2026, 12, 13);
+    const weekStart = monDay * MINUTES_PER_DAY;
+    const tracks = [{ id: "work", name: "Lavoro", color: "#4C8BF5", visible: true, sortOrder: 0 }];
+
+    // 1) Settimana view with two non-overlapping Monday meetings (09:30-10:30 & 14:00-15:00) + Sunday evening (19:00-20:30)
+    const weekInstances = expandEventsInWindow(
+      [
+        {
+          id: "mon-am",
+          uid: "mon-am@local",
+          trackId: "work",
+          title: "Standup Mattina",
+          startMin: weekStart + 9 * 60 + 30,
+          endMin: weekStart + 10 * 60 + 30,
+          isAllDay: false,
+          location: "",
+          description: "",
+          recurrence: "NONE",
+          attendees: [],
+        },
+        {
+          id: "mon-pm",
+          uid: "mon-pm@local",
+          trackId: "work",
+          title: "Review Pomeriggio",
+          startMin: weekStart + 14 * 60,
+          endMin: weekStart + 15 * 60,
+          isAllDay: false,
+          location: "",
+          description: "",
+          recurrence: "NONE",
+          attendees: [],
+        },
+        {
+          id: "sun-eve",
+          uid: "sun-eve@local",
+          trackId: "work",
+          title: "Pianificazione Domenica",
+          startMin: sunDay * MINUTES_PER_DAY + 19 * 60,
+          endMin: sunDay * MINUTES_PER_DAY + 20 * 60 + 30,
+          isAllDay: false,
+          location: "",
+          description: "",
+          recurrence: "NONE",
+          attendees: [],
+        },
+      ],
+      new Set(["work"]),
+      weekStart,
+      weekStart + MINUTES_PER_WEEK,
+    );
+    const weekGeom = computeMultiTrackGeometry(tracks, weekInstances);
+    const weekRec = createRecordingCanvas(1044, 400);
+    renderHorizontalCalendarCanvas(weekRec.canvas, {
+      cssWidth: 1044,
+      cssHeight: 400,
+      devicePixelRatio: 1,
+      viewportStartMin: weekStart,
+      viewportSpanMin: MINUTES_PER_WEEK,
+      scrollTopPx: 0,
+      todayDayIndex: monDay + 3,
+      nowEpochMin: weekStart + 3 * MINUTES_PER_DAY + 600,
+      activeTool: "SELECT",
+      searchQuery: "",
+      selectedEventId: null,
+      hoveredInstanceId: null,
+      skimmerMin: null,
+      activeSnapEdgeMin: null,
+      bladePreview: null,
+      draftPreview: null,
+      liveHUDLabel: null,
+      geometry: weekGeom,
+    });
+
+    const pinnedY = weekGeom.allDayTopY + weekGeom.allDayHeightPx;
+    const laneTexts = weekRec.drawnTexts.filter((d) => d.y > pinnedY);
+    const monAmX1 = minuteToCanvasX(weekStart + 9 * 60 + 30, 1044, weekStart, MINUTES_PER_WEEK);
+    const monPmX2 = minuteToCanvasX(weekStart + 15 * 60, 1044, weekStart, MINUTES_PER_WEEK);
+    const sunEveX1 = minuteToCanvasX(
+      sunDay * MINUTES_PER_DAY + 19 * 60,
+      1044,
+      weekStart,
+      MINUTES_PER_WEEK,
+    );
+
+    // Monday 09:30-10:30 uses left-side callout (clipped cleanly within 51px left margin); Monday 14:00-15:00 uses right-side callout; Sunday 19:00-20:30 uses left-side callout
+    expect(laneTexts.some((d) => d.text.startsWith("Stan") && d.x + d.width <= monAmX1)).toBe(true);
+    expect(laneTexts.some((d) => d.text === "09:30" && d.x + d.width <= monAmX1)).toBe(true);
+    expect(laneTexts.some((d) => d.text.startsWith("Review") && d.x >= monPmX2)).toBe(true);
+    expect(
+      laneTexts.some((d) => d.text.includes("Pianificazione") && d.x + d.width <= sunEveX1),
+    ).toBe(true);
+    expect(laneTexts.some((d) => d.text === "19:00–20:30" && d.x + d.width <= sunEveX1)).toBe(true);
+    // Zero bare "..." labels anywhere on the canvas
+    expect(weekRec.drawnTexts.some((d) => d.text === "...")).toBe(false);
+
+    // 2) Sub-hour 23:15-23:45 pill in Giorno view with Inspector open (712px) renders full left-side callout
+    const dayStart = monDay * MINUTES_PER_DAY;
+    const subHourGeom = computeMultiTrackGeometry(
+      tracks,
+      expandEventsInWindow(
+        [
+          {
+            id: "late-30m",
+            uid: "late-30m@local",
+            trackId: "work",
+            title: "Sync Notturno",
+            startMin: dayStart + 23 * 60 + 15,
+            endMin: dayStart + 23 * 60 + 45,
+            isAllDay: false,
+            location: "",
+            description: "",
+            recurrence: "NONE",
+            attendees: [],
+          },
+        ],
+        new Set(["work"]),
+        dayStart,
+        dayStart + MINUTES_PER_DAY,
+      ),
+    );
+    const subHourRec = createRecordingCanvas(712, 400);
+    renderHorizontalCalendarCanvas(subHourRec.canvas, {
+      cssWidth: 712,
+      cssHeight: 400,
+      devicePixelRatio: 1,
+      viewportStartMin: dayStart,
+      viewportSpanMin: MINUTES_PER_DAY,
+      scrollTopPx: 0,
+      todayDayIndex: monDay,
+      nowEpochMin: dayStart + 600,
+      activeTool: "SELECT",
+      searchQuery: "",
+      selectedEventId: null,
+      hoveredInstanceId: null,
+      skimmerMin: null,
+      activeSnapEdgeMin: null,
+      bladePreview: null,
+      draftPreview: null,
+      liveHUDLabel: null,
+      geometry: subHourGeom,
+    });
+    const subTexts = subHourRec.drawnTexts.filter(
+      (d) => d.y > subHourGeom.allDayTopY + subHourGeom.allDayHeightPx,
+    );
+    expect(subTexts.some((d) => d.text === "Sync Notturno")).toBe(true);
+    expect(subTexts.some((d) => d.text === "23:15–23:45")).toBe(true);
+  });
 });

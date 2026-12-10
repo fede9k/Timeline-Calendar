@@ -11,6 +11,7 @@ import { MINUTES_PER_DAY } from "../../domain/civilTime";
 import { computeMultiTrackGeometry } from "../../domain/trackLayout";
 import {
   computeCenteredPresetViewport,
+  computeFocusedEventViewportStartMin,
   computeJumpTodayStartMin,
   readCurrentWallClock,
   triggerIcsDownload,
@@ -33,7 +34,7 @@ export function useCalendarWorkspace(initialState?: CalendarSessionState) {
   const [scrollTopPx, setScrollTopPx] = useState(0);
   const [isAddingTrack, setIsAddingTrack] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
-  const [canvasBoxSize, setCanvasBoxSize] = useState({ w: 1024, h: 620 });
+  const [canvasBoxSize, setCanvasBoxSize] = useState({ w: 1024, h: 620, scrollH: 538 });
 
   const mainCanvasContainerRef = useRef<HTMLDivElement | null>(null);
   const mainCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -127,10 +128,8 @@ export function useCalendarWorkspace(initialState?: CalendarSessionState) {
   );
 
   const pinnedH = geometry.allDayTopY + geometry.allDayHeightPx;
-  const maxScrollTop = Math.max(
-    0,
-    geometry.totalContentHeightPx - pinnedH - Math.max(1, canvasBoxSize.h - pinnedH),
-  );
+  const visibleTrackH = Math.max(1, Math.min(canvasBoxSize.h - pinnedH, canvasBoxSize.scrollH));
+  const maxScrollTop = Math.max(0, geometry.totalContentHeightPx - pinnedH - visibleTrackH);
   const effectiveScrollTop = Math.min(scrollTopPx, maxScrollTop);
 
   useEffect(() => {
@@ -156,7 +155,7 @@ export function useCalendarWorkspace(initialState?: CalendarSessionState) {
     panoramicBounds,
   });
 
-  const { canvasSize } = useTimelineCanvases({
+  const { canvasSize, trackScrollViewportH } = useTimelineCanvases({
     state,
     geometry,
     visibleTrackIdSet,
@@ -172,18 +171,19 @@ export function useCalendarWorkspace(initialState?: CalendarSessionState) {
     mainCanvasRef,
     minimapContainerRef,
     minimapCanvasRef,
+    trackSidebarScrollRef,
   });
 
   useEffect(() => {
-    if (canvasSize.w !== canvasBoxSize.w || canvasSize.h !== canvasBoxSize.h)
-      setCanvasBoxSize(canvasSize);
-  }, [canvasBoxSize.h, canvasBoxSize.w, canvasSize]);
+    setCanvasBoxSize((prev) =>
+      prev.w === canvasSize.w && prev.h === canvasSize.h && prev.scrollH === trackScrollViewportH
+        ? prev
+        : { w: canvasSize.w, h: canvasSize.h, scrollH: trackScrollViewportH },
+    );
+  }, [canvasSize, trackScrollViewportH]);
 
   const selectedEvent = useMemo(
-    () =>
-      state.selectedEventId !== null
-        ? state.events.find((ev) => ev.id === state.selectedEventId)
-        : undefined,
+    () => state.events.find((ev) => ev.id === state.selectedEventId),
     [state.events, state.selectedEventId],
   );
 
@@ -196,15 +196,17 @@ export function useCalendarWorkspace(initialState?: CalendarSessionState) {
   const handleQuickCreateEvent = (title: string = "Nuovo evento"): void => {
     const tr = state.tracks.find((t) => t.visible) ?? state.tracks[0];
     const s = Math.round((state.viewportStartMin + state.viewportSpanMin * 0.35) / 30) * 30;
-    const act: CalendarSessionAction = {
-      type: "CREATE_EVENT",
-      trackId: tr?.id ?? "cal-work",
-      title,
-      startMin: s,
-      endMin: s + 60,
-      isAllDay: false,
-    };
-    dispatch(act, true);
+    dispatch(
+      {
+        type: "CREATE_EVENT",
+        trackId: tr?.id ?? "cal-work",
+        title,
+        startMin: s,
+        endMin: s + 60,
+        isAllDay: false,
+      },
+      true,
+    );
   };
 
   const handleFocusEvent = (ev: CalendarEvent): void => {
@@ -212,10 +214,8 @@ export function useCalendarWorkspace(initialState?: CalendarSessionState) {
     if (tr !== undefined && !tr.visible)
       dispatch({ type: "TOGGLE_TRACK_VISIBILITY", trackId: tr.id });
     dispatch({ type: "SELECT_EVENT", eventId: ev.id });
-    animateViewportTo(
-      Math.round(ev.startMin - state.viewportSpanMin * 0.32),
-      state.viewportSpanMin,
-    );
+    const nextStart = computeFocusedEventViewportStartMin(ev, state.viewportSpanMin);
+    animateViewportTo(nextStart, state.viewportSpanMin);
   };
 
   return {
