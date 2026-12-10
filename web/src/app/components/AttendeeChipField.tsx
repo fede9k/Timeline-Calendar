@@ -44,7 +44,8 @@ export function AttendeeChipField({ attendees, onChange }: AttendeeChipFieldProp
         </span>
       ))}
       <input
-        type="email"
+        type="text"
+        inputMode="email"
         className="nle-chip-input"
         value={draft}
         placeholder={attendees.length === 0 ? "Aggiungi email e premi Invio..." : "Aggiungi..."}
@@ -62,6 +63,10 @@ export function AttendeeChipField({ attendees, onChange }: AttendeeChipFieldProp
           if (e.key === "Enter") {
             e.preventDefault();
             commitTokens(draft);
+          } else if (e.key === "Escape" && draft.length > 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            setDraft("");
           } else if (e.key === "Backspace" && draft.length === 0 && attendees.length > 0) {
             onChange(attendees.slice(0, -1));
           }

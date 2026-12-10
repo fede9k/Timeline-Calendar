@@ -53,6 +53,7 @@ export function useCalendarWorkspace(initialState?: CalendarSessionState) {
     (action: CalendarSessionAction, shouldFocusTitle: boolean = false) => {
       if (shouldFocusTitle) focusTitleNextRef.current = true;
       const next = applyCalendarAction(stateRef.current, action);
+      stateRef.current = next;
       rawDispatch(action);
       if (shouldPersistCalendarAction(action)) syncSnapshotToBackend(next.tracks, next.events);
     },

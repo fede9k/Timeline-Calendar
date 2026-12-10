@@ -1,4 +1,8 @@
-import type { CSSProperties } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  useRef,
+} from "react";
 import type { NleToolMode } from "../../domain/calendarModel";
 import { logSliderToSpan, spanToLogSlider, ZOOM_PRESETS } from "../nleUiUtils";
 import { Icon, type IconName } from "./Icon";
@@ -62,8 +66,47 @@ export function NleTransportBar({
   onContinuousSpanChange,
   onStepZoom,
 }: NleTransportBarProps) {
+  const draggingRef = useRef(false);
   const sliderValue = 1000 - spanToLogSlider(viewportSpanMin);
   const pct = `${(sliderValue / 10).toFixed(1)}%`;
+
+  const applySliderPosition = (nextVal: number): void => {
+    const clamped = Math.max(0, Math.min(1000, Math.round(nextVal)));
+    onContinuousSpanChange(logSliderToSpan(1000 - clamped));
+  };
+
+  const updateFromPointer = (el: HTMLDivElement, clientX: number): void => {
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    applySliderPosition(ratio * 1000);
+  };
+
+  const handleSliderPointerDown = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    if (e.button !== 0) return;
+    draggingRef.current = true;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events without active OS pointerId continue safely
+    }
+    updateFromPointer(e.currentTarget, e.clientX);
+  };
+
+  const handleSliderKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+      e.preventDefault();
+      applySliderPosition(sliderValue + 40);
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+      e.preventDefault();
+      applySliderPosition(sliderValue - 40);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      applySliderPosition(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      applySliderPosition(1000);
+    }
+  };
 
   return (
     <div className="nle-transport-bar">
@@ -160,20 +203,32 @@ export function NleTransportBar({
           >
             <Icon name="minus" size={12} />
           </button>
-          <input
-            type="range"
-            className="nle-zoom-slider"
+          <div
+            role="slider"
+            tabIndex={0}
+            className="nle-zoom-track"
             aria-label="Zoom continuo timeline"
-            min={0}
-            max={1000}
-            value={sliderValue}
-            style={{ "--zoom-pct": pct } as CSSProperties}
-            onChange={(e) => {
-              const targetSpan = logSliderToSpan(1000 - Number(e.target.value));
-              onContinuousSpanChange(targetSpan);
-            }}
+            aria-valuemin={0}
+            aria-valuemax={1000}
+            aria-valuenow={sliderValue}
             title="Zoom continuo orizzontale (da 3 ore a 45 giorni)"
-          />
+            onPointerDown={handleSliderPointerDown}
+            onPointerMove={(e) => {
+              if (draggingRef.current) updateFromPointer(e.currentTarget, e.clientX);
+            }}
+            onPointerUp={() => {
+              draggingRef.current = false;
+            }}
+            onPointerCancel={() => {
+              draggingRef.current = false;
+            }}
+            onKeyDown={handleSliderKeyDown}
+          >
+            <span className="nle-zoom-rail">
+              <span className="nle-zoom-fill" style={{ width: pct }} />
+            </span>
+            <span className="nle-zoom-thumb" style={{ left: pct }} />
+          </div>
           <button
             type="button"
             className="nle-zoom-step-btn"

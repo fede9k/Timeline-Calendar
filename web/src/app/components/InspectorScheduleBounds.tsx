@@ -1,9 +1,12 @@
 import type { CalendarEvent } from "../../domain/calendarModel";
 import {
+  formatIsoDate,
   MINUTES_PER_DAY,
+  minToCivilDateTime,
   minToIsoDateAndTime,
   parseIsoDateAndTimeToMin,
 } from "../../domain/civilTime";
+import { parseFlexibleDateQuery } from "../nleUiUtils";
 import { DarkDateTimeStepper } from "./InspectorFields";
 
 export interface InspectorScheduleBoundsProps {
@@ -14,8 +17,14 @@ export interface InspectorScheduleBoundsProps {
   }) => void;
 }
 
+function normalizeUserDateText(rawDate: string, fallbackYear: number): string | null {
+  const civil = parseFlexibleDateQuery(rawDate, fallbackYear);
+  return civil !== null ? formatIsoDate(civil) : null;
+}
+
 export function InspectorScheduleBounds({ event, onUpdateBounds }: InspectorScheduleBoundsProps) {
   const startIso = minToIsoDateAndTime(event.startMin);
+  const fallbackYear = minToCivilDateTime(event.startMin).year;
   const endIso = minToIsoDateAndTime(
     event.isAllDay ? Math.max(event.startMin, event.endMin - MINUTES_PER_DAY) : event.endMin,
   );
@@ -35,13 +44,15 @@ export function InspectorScheduleBounds({ event, onUpdateBounds }: InspectorSche
               onUpdateBounds({ startMin: nextStart, endMin: nextStart + durationMin });
             }}
             onCommitText={(txt) => {
+              const iso = normalizeUserDateText(txt, fallbackYear);
+              if (iso === null) return null;
               const parsed = parseIsoDateAndTimeToMin(
-                txt,
+                iso,
                 event.isAllDay ? "00:00" : startIso.timeHHMM,
               );
-              if (parsed !== null) {
-                onUpdateBounds({ startMin: parsed, endMin: parsed + durationMin });
-              }
+              if (parsed === null) return null;
+              onUpdateBounds({ startMin: parsed, endMin: parsed + durationMin });
+              return iso;
             }}
           />
           {!event.isAllDay && (
@@ -58,12 +69,12 @@ export function InspectorScheduleBounds({ event, onUpdateBounds }: InspectorSche
               }}
               onCommitText={(txt) => {
                 const parsed = parseIsoDateAndTimeToMin(startIso.dateIso, txt);
-                if (parsed !== null) {
-                  onUpdateBounds({
-                    startMin: parsed,
-                    endMin: Math.max(parsed + 15, event.endMin),
-                  });
-                }
+                if (parsed === null) return null;
+                onUpdateBounds({
+                  startMin: parsed,
+                  endMin: Math.max(parsed + 15, event.endMin),
+                });
+                return minToIsoDateAndTime(parsed).timeHHMM;
               }}
             />
           )}
@@ -85,14 +96,17 @@ export function InspectorScheduleBounds({ event, onUpdateBounds }: InspectorSche
               if (nextEnd >= minAllowed) onUpdateBounds({ endMin: nextEnd });
             }}
             onCommitText={(txt) => {
+              const iso = normalizeUserDateText(txt, fallbackYear);
+              if (iso === null) return null;
               const parsed = parseIsoDateAndTimeToMin(
-                txt,
+                iso,
                 event.isAllDay ? "00:00" : endIso.timeHHMM,
               );
-              if (parsed !== null) {
-                const targetEnd = event.isAllDay ? parsed + MINUTES_PER_DAY : parsed;
-                if (targetEnd > event.startMin) onUpdateBounds({ endMin: targetEnd });
-              }
+              if (parsed === null) return null;
+              const targetEnd = event.isAllDay ? parsed + MINUTES_PER_DAY : parsed;
+              if (targetEnd <= event.startMin) return null;
+              onUpdateBounds({ endMin: targetEnd });
+              return iso;
             }}
           />
           {!event.isAllDay && (
@@ -107,9 +121,9 @@ export function InspectorScheduleBounds({ event, onUpdateBounds }: InspectorSche
               }}
               onCommitText={(txt) => {
                 const parsed = parseIsoDateAndTimeToMin(endIso.dateIso, txt);
-                if (parsed !== null && parsed > event.startMin) {
-                  onUpdateBounds({ endMin: parsed });
-                }
+                if (parsed === null || parsed <= event.startMin) return null;
+                onUpdateBounds({ endMin: parsed });
+                return minToIsoDateAndTime(parsed).timeHHMM;
               }}
             />
           )}

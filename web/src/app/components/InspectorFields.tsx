@@ -1,8 +1,43 @@
-import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { resolveTrackPalette } from "../../adapters/canvas/canvasTheme";
 import type { CalendarTrack, RecurrenceFreq } from "../../domain/calendarModel";
 import { RECURRENCE_OPTIONS } from "../nleUiUtils";
 import { Icon } from "./Icon";
+
+function useDismissibleDropdown(
+  open: boolean,
+  rootRef: RefObject<HTMLDivElement | null>,
+  onClose: () => void,
+): void {
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent): void => {
+      if (rootRef.current !== null && !rootRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    const onKeyCapture = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKeyCapture, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKeyCapture, true);
+    };
+  }, [onClose, open, rootRef]);
+}
 
 export function DarkTrackDropdown({
   tracks,
@@ -18,14 +53,7 @@ export function DarkTrackDropdown({
   const current = tracks.find((t) => t.id === selectedTrackId) ?? tracks[0];
   const currentRail = resolveTrackPalette(current?.color ?? "#4C8BF5").rail;
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent): void => {
-      if (rootRef.current !== null && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
-  }, [open]);
+  useDismissibleDropdown(open, rootRef, () => setOpen(false));
 
   return (
     <div ref={rootRef} className="nle-dropdown">
@@ -88,14 +116,7 @@ export function DarkRecurrenceDropdown({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const currentLabel = RECURRENCE_OPTIONS.find((o) => o.value === value)?.label ?? "Non si ripete";
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent): void => {
-      if (rootRef.current !== null && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
-  }, [open]);
+  useDismissibleDropdown(open, rootRef, () => setOpen(false));
 
   return (
     <div ref={rootRef} className="nle-dropdown">
@@ -150,7 +171,7 @@ export function DarkDateTimeStepper({
   readonly kind: "date" | "time";
   readonly value: string;
   readonly ariaLabel: string;
-  readonly onCommitText: (text: string) => void;
+  readonly onCommitText: (text: string) => string | null;
   readonly onStep: (deltaUnits: number) => void;
 }) {
   const [draft, setDraft] = useState(value);
@@ -158,7 +179,12 @@ export function DarkDateTimeStepper({
     setDraft(value);
   }, [value]);
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
+  const commitOrRevert = (raw: string): void => {
+    const normalized = onCommitText(raw);
+    setDraft(normalized ?? value);
+  };
+
+  const handleKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>): void => {
     if (e.key === "ArrowUp") {
       e.preventDefault();
       onStep(e.shiftKey && kind === "time" ? 4 : 1);
@@ -167,7 +193,12 @@ export function DarkDateTimeStepper({
       onStep(e.shiftKey && kind === "time" ? -4 : -1);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      onCommitText(draft);
+      commitOrRevert(draft);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setDraft(value);
+      e.currentTarget.blur();
     }
   };
 
@@ -185,7 +216,7 @@ export function DarkDateTimeStepper({
         aria-label={ariaLabel}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => onCommitText(draft)}
+        onBlur={(e) => commitOrRevert(e.currentTarget.value)}
         onKeyDown={handleKeyDown}
       />
       <span className="nle-stepper-btns">

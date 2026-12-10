@@ -1,17 +1,28 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TRACK_PALETTES } from "../src/adapters/canvas/canvasTheme";
+import { renderHorizontalCalendarCanvas } from "../src/adapters/canvas/HorizontalCalendarCanvas";
 import { App } from "../src/app/App";
 import { buildCommandEntries } from "../src/app/components/commandPaletteEntries";
 import { computeMoveClipUpdate, computeTrimUpdate } from "../src/app/hooks/timelineInteractionMath";
-import { resolveWheelViewportAction } from "../src/app/hooks/timelinePointerMove";
+import {
+  resolveActiveDragMove,
+  resolveWheelViewportAction,
+} from "../src/app/hooks/timelinePointerMove";
 import {
   resolveDoubleClickCreate,
   resolveMainCanvasPointerDown,
 } from "../src/app/hooks/timelinePointerTransitions";
+import { shouldPersistCalendarAction } from "../src/app/hooks/useCalendarBackendSync";
 import { parseFlexibleDateQuery } from "../src/app/nleUiUtils";
+import { expandEventsInWindow } from "../src/domain/calendarModel";
 import { applyCalendarAction, createCalendarSession } from "../src/domain/calendarSession";
-import { civilDateTimeToMin, daysFromCivil, MINUTES_PER_DAY } from "../src/domain/civilTime";
+import {
+  civilDateTimeToMin,
+  daysFromCivil,
+  MINUTES_PER_DAY,
+  MINUTES_PER_WEEK,
+} from "../src/domain/civilTime";
 import { computeMultiTrackGeometry } from "../src/domain/trackLayout";
 
 describe("Obsidian Studio Design System, Custom Controls & Interaction Edge Cases", () => {
@@ -40,14 +51,17 @@ describe("Obsidian Studio Design System, Custom Controls & Interaction Edge Case
       expect(html).not.toContain(bannedGlyph);
     }
 
-    // Zero unstyled native OS-dependent select / date / time / checkbox inputs
+    // Zero unstyled native OS-dependent select / date / time / range / checkbox / email inputs
     expect(html).not.toContain("<select");
     expect(html).not.toContain('type="date"');
     expect(html).not.toContain('type="time"');
+    expect(html).not.toContain('type="range"');
     expect(html).not.toContain('type="checkbox"');
+    expect(html).not.toContain('type="email"');
 
-    // Custom NLE switch, attendee chips, hidden tracks tray, and tabular-nums discipline present
+    // Custom NLE switch, custom zoom slider, attendee chips, hidden tracks tray, and tabular-nums discipline present
     expect(html).toContain('role="switch"');
+    expect(html).toContain('role="slider"');
     expect(html).toContain("CALENDARI NASCOSTI (1)");
     expect(html).toContain("nle-chip");
     expect(html).toContain("tabular-nums");
@@ -257,5 +271,231 @@ describe("Obsidian Studio Design System, Custom Controls & Interaction Edge Case
       viewportSpanMin: 1440,
     });
     expect(zoomAct).toEqual({ type: "ZOOM_AT_RATIO", factor: 0.86, anchorRatio: 0 });
+
+    // Pure vertical cross-track drag (deltaX = 0, deltaY = 70px) engages immediately
+    const verticalMove = resolveActiveDragMove({
+      active: {
+        kind: "MOVE_CLIP",
+        eventId: "ev-1",
+        isAllDay: false,
+        durationMin: 60,
+        grabOffsetMin: 0,
+        startClientX: 250,
+        startClientY: 100,
+        hasMoved: false,
+      },
+      clientX: 250,
+      clientY: 170,
+      contentY: (secondRow?.topY ?? 120) + 12,
+      rawMin: 600,
+      canvasWidth: 1000,
+      viewportSpanMin: 1440,
+      snapEnabled: true,
+      step: 15,
+      thresholdMin: 5,
+      snapEdges: () => [],
+      geometry: geom,
+    });
+    expect(verticalMove.kind).toBe("DISPATCH_LIVE");
+    if (
+      verticalMove.kind === "DISPATCH_LIVE" &&
+      verticalMove.action.type === "LIVE_MOVE_OR_TRIM_EVENT"
+    ) {
+      expect(verticalMove.action.trackId).toBe(secondRow?.track.id);
+      expect(verticalMove.action.startMin).toBe(600);
+      expect(verticalMove.action.endMin).toBe(660);
+    }
+  });
+
+  it("resets undo coalescing across UNDO/REDO/CAPTURE_UNDO_CHECKPOINT and persists track visibility toggles", () => {
+    expect(
+      shouldPersistCalendarAction({ type: "TOGGLE_TRACK_VISIBILITY", trackId: "cal-work" }),
+    ).toBe(true);
+
+    const today = daysFromCivil(2026, 12, 10);
+    let session = createCalendarSession({
+      todayDayIndex: today,
+      nowEpochMin: today * MINUTES_PER_DAY + 600,
+    });
+    const evId = session.events[2]?.id ?? "ev-mon-standup";
+
+    // First coalesced keystroke pushes undo entry
+    session = applyCalendarAction(session, {
+      type: "UPDATE_EVENT",
+      eventId: evId,
+      coalesceKey: `title:${evId}`,
+      patch: { title: "Edit 1" },
+    });
+    expect(session.canUndo).toBe(true);
+
+    // Undo reverts back to initial snapshot (canUndo becomes false)
+    session = applyCalendarAction(session, { type: "UNDO" });
+    expect(session.canUndo).toBe(false);
+    expect(session.canRedo).toBe(true);
+
+    // Subsequent edit with the SAME coalesceKey MUST push a new undo entry and clear redo!
+    session = applyCalendarAction(session, {
+      type: "UPDATE_EVENT",
+      eventId: evId,
+      coalesceKey: `title:${evId}`,
+      patch: { title: "Edit 2" },
+    });
+    expect(session.canUndo).toBe(true);
+    expect(session.canRedo).toBe(false);
+  });
+
+  it("trims and splits future recurring occurrences relative to master series coordinates", () => {
+    const today = daysFromCivil(2026, 12, 10);
+    const session = createCalendarSession({
+      todayDayIndex: today,
+      nowEpochMin: today * MINUTES_PER_DAY + 600,
+    });
+    const weeklyMaster = session.events.find((e) => e.recurrence === "WEEKLY");
+    if (weeklyMaster === undefined) {
+      throw new Error("expected seeded weekly recurring event");
+    }
+
+    // View next week's occurrence (+10080 min)
+    const nextWeekStart = session.viewportStartMin + MINUTES_PER_WEEK;
+    const nextWeekSession = applyCalendarAction(session, {
+      type: "SET_VIEWPORT",
+      viewportStartMin: nextWeekStart,
+      viewportSpanMin: MINUTES_PER_DAY,
+    });
+    const expanded = expandEventsInWindow(
+      nextWeekSession.events,
+      new Set(nextWeekSession.tracks.map((t) => t.id)),
+      weeklyMaster.startMin + MINUTES_PER_WEEK - 60,
+      weeklyMaster.endMin + MINUTES_PER_WEEK + 60,
+    );
+    const geom = computeMultiTrackGeometry(nextWeekSession.tracks, expanded);
+    const nextWeekClip = geom.trackRows
+      .flatMap((r) => r.clips)
+      .find(
+        (c) => c.instance.masterEventId === weeklyMaster.id && c.instance.isRecurringOccurrence,
+      );
+    if (nextWeekClip === undefined) {
+      throw new Error("expected future recurring clip");
+    }
+
+    // Start TRIM_END on next week's occurrence and trim +30m
+    const down = resolveMainCanvasPointerDown({
+      button: 0,
+      clientX: 400,
+      clientY: 150,
+      offsetX: 400,
+      canvasWidth: 1000,
+      state: nextWeekSession,
+      hit: { kind: "CLIP_TRIM_END", clip: nextWeekClip },
+    });
+    expect(down.kind).toBe("START_INTERACTION");
+    if (down.kind === "START_INTERACTION") {
+      const trimOut = resolveActiveDragMove({
+        active: down.interaction,
+        clientX: 450,
+        clientY: 150,
+        contentY: 150,
+        rawMin: nextWeekClip.instance.endMin + 30,
+        canvasWidth: 1000,
+        viewportSpanMin: MINUTES_PER_DAY,
+        snapEnabled: true,
+        step: 15,
+        thresholdMin: 5,
+        snapEdges: () => [],
+        geometry: geom,
+      });
+      expect(trimOut.kind).toBe("DISPATCH_LIVE");
+      if (trimOut.kind === "DISPATCH_LIVE" && trimOut.action.type === "LIVE_MOVE_OR_TRIM_EVENT") {
+        expect(trimOut.action.startMin).toBe(weeklyMaster.startMin);
+        expect(trimOut.action.endMin).toBe(weeklyMaster.endMin + 30);
+      }
+    }
+  });
+
+  it("renders collision-free Tier 1 headers, OGGI pill, and Tier 2 day numbers in Mese (30d) zoom", () => {
+    // Tuesday 2026-12-08 right after Monday 2026-12-07 to test OGGI reservation against Monday label
+    const tuesdayToday = daysFromCivil(2026, 12, 8);
+    const session = createCalendarSession({
+      todayDayIndex: tuesdayToday,
+      nowEpochMin: tuesdayToday * MINUTES_PER_DAY + 600,
+      viewportStartMin: daysFromCivil(2026, 12, 1) * MINUTES_PER_DAY,
+      viewportSpanMin: 30 * MINUTES_PER_DAY,
+    });
+    const geom = computeMultiTrackGeometry(session.tracks, []);
+
+    const drawnTexts: { text: string; x: number; y: number; width: number }[] = [];
+    const mockCtx = {
+      font: "",
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      lineCap: "butt",
+      lineJoin: "miter",
+      globalAlpha: 1,
+      save: () => {},
+      restore: () => {},
+      scale: () => {},
+      beginPath: () => {},
+      closePath: () => {},
+      rect: () => {},
+      roundRect: () => {},
+      clip: () => {},
+      fill: () => {},
+      stroke: () => {},
+      fillRect: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      arc: () => {},
+      setLineDash: () => {},
+      measureText: (t: string) => ({ width: t.length * 6.4 }),
+      fillText: (text: string, x: number, y: number) => {
+        drawnTexts.push({ text, x, y, width: text.length * 6.4 });
+      },
+    };
+    const fakeCanvas = {
+      width: 712,
+      height: 600,
+      getContext: () => mockCtx,
+    } as unknown as HTMLCanvasElement;
+
+    renderHorizontalCalendarCanvas(fakeCanvas, {
+      cssWidth: 712, // Narrow 1280px screen with Inspector open!
+      cssHeight: 600,
+      devicePixelRatio: 1,
+      viewportStartMin: session.viewportStartMin,
+      viewportSpanMin: session.viewportSpanMin,
+      scrollTopPx: 0,
+      todayDayIndex: session.todayDayIndex,
+      nowEpochMin: session.nowEpochMin,
+      activeTool: "SELECT",
+      searchQuery: "",
+      selectedEventId: null,
+      hoveredInstanceId: null,
+      skimmerMin: null,
+      activeSnapEdgeMin: null,
+      bladePreview: null,
+      draftPreview: null,
+      liveHUDLabel: null,
+      geometry: geom,
+    });
+
+    const tier1Labels = drawnTexts.filter((d) => d.y < 24);
+    const tier2Labels = drawnTexts.filter((d) => d.y >= 25 && d.y <= 48);
+
+    expect(tier1Labels.length).toBeGreaterThanOrEqual(4);
+    expect(tier1Labels.some((d) => d.text.startsWith("OGGI"))).toBe(true);
+    expect(tier2Labels.length).toBeGreaterThanOrEqual(20);
+
+    // Mathematical non-overlap check within each ruler tier
+    for (const tier of [tier1Labels, tier2Labels]) {
+      const sorted = [...tier].sort((a, b) => a.x - b.x);
+      for (let i = 1; i < sorted.length; i += 1) {
+        const prev = sorted[i - 1];
+        const cur = sorted[i];
+        if (prev !== undefined && cur !== undefined) {
+          expect(cur.x).toBeGreaterThanOrEqual(prev.x + prev.width - 0.1);
+        }
+      }
+    }
   });
 });

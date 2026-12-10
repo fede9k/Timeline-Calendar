@@ -1,7 +1,6 @@
 import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type WheelEvent as ReactWheelEvent,
   useCallback,
   useMemo,
   useRef,
@@ -14,22 +13,22 @@ import {
 } from "../../adapters/canvas/HorizontalCalendarCanvas";
 import { adaptiveSnapStepMin } from "../../domain/calendarSession";
 import type { PointerInteraction, UseTimelineInteractionsParams } from "./timelineInteractionMath";
-import {
-  resolveActiveDragMove,
-  resolvePointerFinishOutcome,
-  resolveWheelViewportAction,
-} from "./timelinePointerMove";
+import { resolveActiveDragMove, resolvePointerFinishOutcome } from "./timelinePointerMove";
 import {
   resolveDoubleClickCreate,
   resolveIdleHoverFeedback,
   resolveMainCanvasPointerDown,
 } from "./timelinePointerTransitions";
+import { useCanvasWheelNavigation } from "./useCanvasWheelNavigation";
 import { useMinimapInteractions } from "./useMinimapInteractions";
 
 export type { UseTimelineInteractionsParams };
 
 export function useTimelineInteractions(p: UseTimelineInteractionsParams) {
   const interactionRef = useRef<PointerInteraction>({ kind: "NONE" });
+  const latestParamsRef = useRef(p);
+  latestParamsRef.current = p;
+
   const [skimmerMin, setSkimmerMin] = useState<number | null>(null);
   const [hoveredInstanceId, setHoveredInstanceId] = useState<string | null>(null);
   const [activeSnapEdgeMin, setActiveSnapEdgeMin] = useState<number | null>(null);
@@ -85,6 +84,7 @@ export function useTimelineInteractions(p: UseTimelineInteractionsParams) {
     const out = resolveMainCanvasPointerDown({
       button: e.button,
       clientX: e.clientX,
+      clientY: e.clientY,
       offsetX: e.clientX - rect.left,
       canvasWidth: p.canvasSize.w,
       state: p.state,
@@ -93,7 +93,11 @@ export function useTimelineInteractions(p: UseTimelineInteractionsParams) {
     if (out.kind === "DISPATCH") {
       p.dispatch(out.action);
     } else if (out.kind === "START_INTERACTION") {
-      canvas.setPointerCapture(e.pointerId);
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore synthetic pointer capture errors
+      }
       if (out.selectEventId !== undefined) {
         p.rawDispatch({ type: "SELECT_EVENT", eventId: out.selectEventId });
       }
@@ -119,6 +123,7 @@ export function useTimelineInteractions(p: UseTimelineInteractionsParams) {
     const dragOut = resolveActiveDragMove({
       active: interactionRef.current,
       clientX: e.clientX,
+      clientY: e.clientY,
       contentY: e.clientY - rect.top + p.effectiveScrollTop,
       rawMin,
       canvasWidth: p.canvasSize.w,
@@ -179,6 +184,25 @@ export function useTimelineInteractions(p: UseTimelineInteractionsParams) {
     }
   };
 
+  const cancelMainCanvasInteraction = (): void => {
+    const active = interactionRef.current;
+    interactionRef.current = { kind: "NONE" };
+    setActiveSnapEdgeMin(null);
+    setLiveHUDLabel(null);
+    setDraftPreview(null);
+    setCanvasCursor("default");
+    if (active.kind === "MOVE_CLIP" || active.kind === "TRIM_START" || active.kind === "TRIM_END") {
+      const cur = p.stateRef.current;
+      const last = cur.past[cur.past.length - 1];
+      p.rawDispatch({
+        type:
+          last !== undefined && last.events !== cur.events
+            ? "UNDO"
+            : "DISCARD_LAST_CHECKPOINT_IF_UNCHANGED",
+      });
+    }
+  };
+
   const handleMainCanvasLeave = (): void => {
     if (interactionRef.current.kind !== "NONE") return;
     setSkimmerMin(null);
@@ -196,29 +220,7 @@ export function useTimelineInteractions(p: UseTimelineInteractionsParams) {
     if (action !== null) p.dispatch(action, true);
   };
 
-  const handleMainCanvasWheel = (e: ReactWheelEvent<HTMLCanvasElement>): void => {
-    e.preventDefault();
-    p.cancelViewportAnimation();
-    const canvas = p.mainCanvasRef.current;
-    if (canvas === null) return;
-    if (e.altKey && p.maxScrollTop > 0) {
-      p.setScrollTopPx((prev) => Math.max(0, Math.min(p.maxScrollTop, prev + e.deltaY)));
-      return;
-    }
-    const rect = canvas.getBoundingClientRect();
-    p.rawDispatch(
-      resolveWheelViewportAction({
-        shiftKey: e.shiftKey,
-        deltaX: e.deltaX,
-        deltaY: e.deltaY,
-        clientX: e.clientX,
-        rectLeft: rect.left,
-        rectWidth: rect.width,
-        canvasWidth: p.canvasSize.w,
-        viewportSpanMin: p.state.viewportSpanMin,
-      }),
-    );
-  };
+  useCanvasWheelNavigation(p.mainCanvasRef, latestParamsRef);
 
   return {
     skimmerMin,
@@ -231,9 +233,9 @@ export function useTimelineInteractions(p: UseTimelineInteractionsParams) {
     handleMainCanvasPointerDown,
     handleMainCanvasPointerMove,
     finishMainCanvasInteraction,
+    cancelMainCanvasInteraction,
     handleMainCanvasLeave,
     handleMainCanvasDoubleClick,
-    handleMainCanvasWheel,
     ...minimap,
   };
 }

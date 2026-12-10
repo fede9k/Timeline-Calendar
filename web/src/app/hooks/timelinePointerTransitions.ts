@@ -26,12 +26,13 @@ export type PointerDownOutcome =
 export function resolveMainCanvasPointerDown(params: {
   readonly button: number;
   readonly clientX: number;
+  readonly clientY?: number;
   readonly offsetX: number;
   readonly canvasWidth: number;
   readonly state: CalendarSessionState;
   readonly hit: CanvasHitTarget;
 }): PointerDownOutcome {
-  const { button, clientX, offsetX, canvasWidth, state, hit } = params;
+  const { button, clientX, clientY = 0, offsetX, canvasWidth, state, hit } = params;
 
   if (button === 1 || state.activeTool === "HAND") {
     return {
@@ -66,6 +67,10 @@ export function resolveMainCanvasPointerDown(params: {
     if (!isClip || hit.clip.instance.isAllDay) {
       return { kind: "NOOP" };
     }
+    const ev = state.events.find((x) => x.id === hit.clip.instance.masterEventId);
+    if (ev === undefined) {
+      return { kind: "NOOP" };
+    }
     const rawMin = canvasXToMinute(
       offsetX,
       canvasWidth,
@@ -73,13 +78,14 @@ export function resolveMainCanvasPointerDown(params: {
       state.viewportSpanMin,
     );
     const step = adaptiveSnapStepMin(state.viewportSpanMin);
-    const cutMin = snapTimelineMinute(rawMin, state.snapEnabled, step, [], 0).minute;
+    const viewportCutMin = snapTimelineMinute(rawMin, state.snapEnabled, step, [], 0).minute;
+    const occurrenceOffsetMin = hit.clip.instance.startMin - ev.startMin;
     return {
       kind: "DISPATCH",
       action: {
         type: "BLADE_SPLIT_EVENT",
-        eventId: hit.clip.instance.masterEventId,
-        cutMin,
+        eventId: ev.id,
+        cutMin: viewportCutMin - occurrenceOffsetMin,
       },
     };
   }
@@ -89,6 +95,7 @@ export function resolveMainCanvasPointerDown(params: {
     if (ev === undefined) {
       return { kind: "NOOP" };
     }
+    const occurrenceOffsetMin = hit.clip.instance.startMin - ev.startMin;
     if (hit.kind === "CLIP_TRIM_START") {
       return {
         kind: "START_INTERACTION",
@@ -99,7 +106,8 @@ export function resolveMainCanvasPointerDown(params: {
           kind: "TRIM_START",
           eventId: ev.id,
           isAllDay: ev.isAllDay,
-          fixedEndMin: ev.endMin,
+          fixedEndMin: hit.clip.instance.endMin,
+          occurrenceOffsetMin,
         },
       };
     }
@@ -113,7 +121,8 @@ export function resolveMainCanvasPointerDown(params: {
           kind: "TRIM_END",
           eventId: ev.id,
           isAllDay: ev.isAllDay,
-          fixedStartMin: ev.startMin,
+          fixedStartMin: hit.clip.instance.startMin,
+          occurrenceOffsetMin,
         },
       };
     }
@@ -133,8 +142,10 @@ export function resolveMainCanvasPointerDown(params: {
         eventId: ev.id,
         isAllDay: ev.isAllDay,
         durationMin: Math.max(15, ev.endMin - ev.startMin),
-        grabOffsetMin: clickMin - ev.startMin,
+        grabOffsetMin: clickMin - hit.clip.instance.startMin,
+        occurrenceOffsetMin,
         startClientX: clientX,
+        startClientY: clientY,
         hasMoved: false,
       },
     };

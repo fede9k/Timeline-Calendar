@@ -102,14 +102,13 @@ export function App({ initialState }: AppProps = {}) {
           <canvas
             ref={ws.mainCanvasRef}
             className="nle-main-canvas"
-            style={{ cursor: interactions.canvasCursor }}
+            data-cursor={interactions.canvasCursor}
             onPointerDown={interactions.handleMainCanvasPointerDown}
             onPointerMove={interactions.handleMainCanvasPointerMove}
             onPointerUp={interactions.finishMainCanvasInteraction}
-            onPointerCancel={interactions.finishMainCanvasInteraction}
+            onPointerCancel={interactions.cancelMainCanvasInteraction}
             onPointerLeave={interactions.handleMainCanvasLeave}
             onDoubleClick={interactions.handleMainCanvasDoubleClick}
-            onWheel={interactions.handleMainCanvasWheel}
           />
         </div>
 

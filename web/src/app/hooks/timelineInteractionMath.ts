@@ -55,7 +55,9 @@ export type PointerInteraction =
       readonly isAllDay: boolean;
       readonly durationMin: number;
       readonly grabOffsetMin: number;
+      readonly occurrenceOffsetMin?: number;
       readonly startClientX: number;
+      readonly startClientY?: number;
       readonly hasMoved: boolean;
     }
   | {
@@ -63,12 +65,14 @@ export type PointerInteraction =
       readonly eventId: string;
       readonly isAllDay: boolean;
       readonly fixedEndMin: number;
+      readonly occurrenceOffsetMin?: number;
     }
   | {
       readonly kind: "TRIM_END";
       readonly eventId: string;
       readonly isAllDay: boolean;
       readonly fixedStartMin: number;
+      readonly occurrenceOffsetMin?: number;
     }
   | {
       readonly kind: "CREATE_DRAFT";

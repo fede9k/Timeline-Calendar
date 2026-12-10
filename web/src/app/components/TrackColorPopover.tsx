@@ -1,19 +1,64 @@
 import { type CSSProperties, useEffect, useRef } from "react";
 import { resolveTrackPalette, TRACK_PALETTES } from "../../adapters/canvas/canvasTheme";
+import type { CalendarTrack } from "../../domain/calendarModel";
 import { Icon } from "./Icon";
+
+export function HiddenTracksTray({
+  hiddenTracks,
+  onToggleVisibility,
+}: {
+  readonly hiddenTracks: readonly CalendarTrack[];
+  readonly onToggleVisibility: (trackId: string) => void;
+}) {
+  if (hiddenTracks.length === 0) return null;
+  return (
+    <div className="nle-hidden-tray">
+      <div className="nle-section-tag tabular-nums">CALENDARI NASCOSTI ({hiddenTracks.length})</div>
+      <div className="nle-hidden-tray-list">
+        {hiddenTracks.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className="nle-hidden-chip"
+            onClick={() => onToggleVisibility(t.id)}
+            title="Mostra di nuovo sulla timeline"
+          >
+            <span
+              className="nle-color-dot"
+              style={{ "--dot-color": resolveTrackPalette(t.color).rail } as CSSProperties}
+            />
+            <span>{t.name}</span>
+            <Icon name="eye" size={12} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export interface PopoverAnchorBox {
+  readonly top: number;
+  readonly bottom: number;
+  readonly right: number;
+}
 
 export interface TrackColorPopoverProps {
   readonly currentColorHex: string;
   readonly canDelete: boolean;
+  readonly anchorBox: PopoverAnchorBox;
   readonly onSelectColor: (colorHex: string) => void;
   readonly onStartRename: () => void;
   readonly onDelete: () => void;
   readonly onClose: () => void;
 }
 
+const POPOVER_WIDTH_PX = 196;
+const ESTIMATED_POPOVER_HEIGHT_PX = 148;
+
 export function TrackColorPopover({
   currentColorHex,
   canDelete,
+  anchorBox,
   onSelectColor,
   onStartRename,
   onDelete,
@@ -28,12 +73,41 @@ export function TrackColorPopover({
         onClose();
       }
     };
+    const onKeyCapture = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
     window.addEventListener("mousedown", onDocDown);
-    return () => window.removeEventListener("mousedown", onDocDown);
+    window.addEventListener("keydown", onKeyCapture, true);
+    return () => {
+      window.removeEventListener("mousedown", onDocDown);
+      window.removeEventListener("keydown", onKeyCapture, true);
+    };
   }, [onClose]);
 
+  const winH = typeof window !== "undefined" ? window.innerHeight : 800;
+  const winW = typeof window !== "undefined" ? window.innerWidth : 1280;
+  const belowTop = anchorBox.bottom + 6;
+  const topPx =
+    belowTop + ESTIMATED_POPOVER_HEIGHT_PX > winH - 8
+      ? Math.max(8, anchorBox.top - ESTIMATED_POPOVER_HEIGHT_PX - 6)
+      : Math.max(8, belowTop);
+  const leftPx = Math.max(
+    8,
+    Math.min(winW - POPOVER_WIDTH_PX - 8, anchorBox.right - POPOVER_WIDTH_PX),
+  );
+
   return (
-    <div ref={popRef} className="nle-color-popover" role="dialog" aria-label="Tinta calendario">
+    <div
+      ref={popRef}
+      className="nle-color-popover"
+      style={{ top: topPx, left: leftPx }}
+      role="dialog"
+      aria-label="Tinta calendario"
+    >
       <div className="nle-color-popover-title">Tinta calibrata ({activePalette.labelIt})</div>
       <div className="nle-color-grid">
         {TRACK_PALETTES.map((opt) => {

@@ -32,6 +32,7 @@ export type ActiveDragMoveOutcome =
 export function resolveActiveDragMove(params: {
   readonly active: PointerInteraction;
   readonly clientX: number;
+  readonly clientY?: number;
   readonly contentY: number;
   readonly rawMin: number;
   readonly canvasWidth: number;
@@ -45,6 +46,7 @@ export function resolveActiveDragMove(params: {
   const {
     active,
     clientX,
+    clientY,
     contentY,
     rawMin,
     canvasWidth,
@@ -71,6 +73,7 @@ export function resolveActiveDragMove(params: {
   if (active.kind === "TRIM_START" || active.kind === "TRIM_END") {
     const edge = active.kind === "TRIM_START" ? "START" : "END";
     const bound = active.kind === "TRIM_START" ? active.fixedEndMin : active.fixedStartMin;
+    const occOff = active.occurrenceOffsetMin ?? 0;
     const res = computeTrimUpdate(
       edge,
       bound,
@@ -88,16 +91,18 @@ export function resolveActiveDragMove(params: {
       action: {
         type: "LIVE_MOVE_OR_TRIM_EVENT",
         eventId: active.eventId,
-        startMin: res.startMin,
-        endMin: res.endMin,
+        startMin: res.startMin - occOff,
+        endMin: res.endMin - occOff,
       },
     };
   }
 
   if (active.kind === "MOVE_CLIP") {
-    if (!active.hasMoved && Math.abs(clientX - active.startClientX) < 3) {
+    const dy = clientY !== undefined ? clientY - (active.startClientY ?? clientY) : 0;
+    if (!active.hasMoved && Math.hypot(clientX - active.startClientX, dy) < 3) {
       return { kind: "THRESHOLD_WAIT" };
     }
+    const occOff = active.occurrenceOffsetMin ?? 0;
     const res = computeMoveClipUpdate(
       active,
       rawMin,
@@ -116,8 +121,8 @@ export function resolveActiveDragMove(params: {
       action: {
         type: "LIVE_MOVE_OR_TRIM_EVENT",
         eventId: active.eventId,
-        startMin: res.startMin,
-        endMin: res.endMin,
+        startMin: res.startMin - occOff,
+        endMin: res.endMin - occOff,
         ...(res.trackId !== undefined ? { trackId: res.trackId } : {}),
       },
     };

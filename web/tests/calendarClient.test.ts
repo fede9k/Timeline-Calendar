@@ -5,6 +5,7 @@ import {
   generateUuidV4,
   getOrCreateTenantId,
   pushCalendarMutation,
+  resetTenantSessionForTests,
 } from "../src/adapters/api/calendarClient";
 
 const RFC4122_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -49,6 +50,7 @@ describe("Encrypted Calendar Sync Client (UUID v4, GDPR Zero-Storage & Offline-F
       },
     };
     try {
+      resetTenantSessionForTests();
       const tid = getOrCreateTenantId();
       expect(tid).toMatch(RFC4122_V4_RE);
       expect(storageTouched).toBe(false);

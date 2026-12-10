@@ -5,10 +5,16 @@ import {
   generateDeterministicFallbackUuid,
   generateUuidV4,
   getOrCreateTenantId,
+  resetTenantSessionForTests,
 } from "./tenantSession";
 
 export type { ApiSyncResult, BackendSyncStatus };
-export { generateDeterministicFallbackUuid, generateUuidV4, getOrCreateTenantId };
+export {
+  generateDeterministicFallbackUuid,
+  generateUuidV4,
+  getOrCreateTenantId,
+  resetTenantSessionForTests,
+};
 
 const DEFAULT_TIMEOUT_MS = 3500;
 const RETRY_DELAY_MS = 120;

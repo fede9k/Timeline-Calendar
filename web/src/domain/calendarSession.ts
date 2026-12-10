@@ -32,6 +32,7 @@ export const TRACK_COLOR_PALETTE = [
 export interface CalendarDataSnapshot {
   readonly tracks: readonly CalendarTrack[];
   readonly events: readonly CalendarEvent[];
+  readonly selectedEventId?: string | null;
 }
 
 export interface CalendarSessionState {
@@ -560,15 +561,17 @@ export function applyCalendarAction(
       };
     }
     case "CAPTURE_UNDO_CHECKPOINT": {
-      const nextPast = [...state.past, { tracks: state.tracks, events: state.events }].slice(
-        -MAX_UNDO_HISTORY,
-      );
+      const nextPast = [
+        ...state.past,
+        { tracks: state.tracks, events: state.events, selectedEventId: state.selectedEventId },
+      ].slice(-MAX_UNDO_HISTORY);
       return {
         ...state,
         past: nextPast,
         future: [],
         canUndo: nextPast.length > 0,
         canRedo: false,
+        lastCoalesceKey: null,
       };
     }
     case "DISCARD_LAST_CHECKPOINT_IF_UNCHANGED": {
@@ -933,6 +936,7 @@ export function applyCalendarAction(
         ...state,
         tracks: action.tracks,
         events: action.events,
+        lastCoalesceKey: null,
       };
     }
     case "UNDO": {
@@ -941,12 +945,14 @@ export function applyCalendarAction(
         return state;
       }
       const nextPast = state.past.slice(0, -1);
-      const nextFuture = [{ tracks: state.tracks, events: state.events }, ...state.future].slice(
-        0,
-        MAX_UNDO_HISTORY,
-      );
-      const keepSelected = prev.events.some((e) => e.id === state.selectedEventId)
-        ? state.selectedEventId
+      const nextFuture = [
+        { tracks: state.tracks, events: state.events, selectedEventId: state.selectedEventId },
+        ...state.future,
+      ].slice(0, MAX_UNDO_HISTORY);
+      const candidateSelected =
+        prev.selectedEventId !== undefined ? prev.selectedEventId : state.selectedEventId;
+      const keepSelected = prev.events.some((e) => e.id === candidateSelected)
+        ? candidateSelected
         : null;
       return {
         ...state,
@@ -957,6 +963,7 @@ export function applyCalendarAction(
         future: nextFuture,
         canUndo: nextPast.length > 0,
         canRedo: true,
+        lastCoalesceKey: null,
       };
     }
     case "REDO": {
@@ -965,11 +972,14 @@ export function applyCalendarAction(
         return state;
       }
       const nextFuture = state.future.slice(1);
-      const nextPast = [...state.past, { tracks: state.tracks, events: state.events }].slice(
-        -MAX_UNDO_HISTORY,
-      );
-      const keepSelected = next.events.some((e) => e.id === state.selectedEventId)
-        ? state.selectedEventId
+      const nextPast = [
+        ...state.past,
+        { tracks: state.tracks, events: state.events, selectedEventId: state.selectedEventId },
+      ].slice(-MAX_UNDO_HISTORY);
+      const candidateSelected =
+        next.selectedEventId !== undefined ? next.selectedEventId : state.selectedEventId;
+      const keepSelected = next.events.some((e) => e.id === candidateSelected)
+        ? candidateSelected
         : null;
       return {
         ...state,
@@ -980,6 +990,7 @@ export function applyCalendarAction(
         future: nextFuture,
         canUndo: true,
         canRedo: nextFuture.length > 0,
+        lastCoalesceKey: null,
       };
     }
   }
@@ -993,9 +1004,10 @@ function pushUndoMutation(
     readonly selectedEventId?: string | null;
   },
 ): CalendarSessionState {
-  const nextPast = [...state.past, { tracks: state.tracks, events: state.events }].slice(
-    -MAX_UNDO_HISTORY,
-  );
+  const nextPast = [
+    ...state.past,
+    { tracks: state.tracks, events: state.events, selectedEventId: state.selectedEventId },
+  ].slice(-MAX_UNDO_HISTORY);
   return {
     ...state,
     tracks: next.tracks,

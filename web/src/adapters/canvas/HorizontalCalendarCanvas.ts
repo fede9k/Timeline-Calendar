@@ -597,6 +597,14 @@ export function renderHorizontalCalendarCanvas(
 
   let lastDayHeaderRightX = -100;
   let lastClockTickRightX = -100;
+  const sampleDayPx = (w / winSpan) * MINUTES_PER_DAY;
+  const compactMultiDayTier1 = sampleDayPx < 48;
+  const todayRawX1 = toX(props.todayDayIndex * MINUTES_PER_DAY);
+  const todayRawX2 = toX((props.todayDayIndex + 1) * MINUTES_PER_DAY);
+  const todayAnchorX =
+    todayRawX2 > 18 && todayRawX1 < w - 24
+      ? Math.max(4, todayRawX1 + (compactMultiDayTier1 ? 4 : 7))
+      : Number.POSITIVE_INFINITY;
 
   for (let d = firstDay; d <= lastDay; d += 1) {
     const dayStartMin = d * MINUTES_PER_DAY;
@@ -610,6 +618,7 @@ export function renderHorizontalCalendarCanvas(
     const visibleW = Math.min(w, rawDx2) - visibleDx1;
     const dayPx = rawDx2 - rawDx1;
     const wd = weekdayMondayZero(d);
+    const civil = civilFromDays(d);
     const isToday = d === props.todayDayIndex;
 
     if (isToday && visibleW > 0) {
@@ -622,58 +631,96 @@ export function renderHorizontalCalendarCanvas(
 
     if (rawDx1 >= 0 && rawDx1 <= w) {
       const rx = Math.round(rawDx1) + 0.5;
+      const drawFullTier1Divider = !compactMultiDayTier1 || wd === 0 || civil.day === 1 || isToday;
       ctx.strokeStyle = wd === 0 ? T.hairlines.weekDivider : T.hairlines.dayDivider;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(rx, 0);
+      ctx.moveTo(rx, drawFullTier1Divider ? 0 : tier1H);
       ctx.lineTo(rx, geometry.rulerHeightPx);
       ctx.stroke();
     }
 
     // Tier 1 Day Header + crisp OGGI pill with mathematical anti-collision across all zoom spans
-    const headerX = visibleDx1 + 7;
-    const civil = civilFromDays(d);
-    const shouldAttemptDayLabel =
-      isToday || dayPx >= 48 || wd === 0 || civil.day === 1 || (dayPx >= 26 && d % 2 === 0);
+    const padX = compactMultiDayTier1 ? 4 : 7;
+    const headerX = visibleDx1 + padX;
+    const shouldAttemptDayLabel = compactMultiDayTier1
+      ? isToday || wd === 0 || civil.day === 1
+      : visibleW >= 36;
 
-    if (shouldAttemptDayLabel && visibleW >= 42 && headerX >= lastDayHeaderRightX + 8) {
-      const baseLabel =
-        dayPx >= 96
-          ? formatDayRulerLabelItalian(d, false)
-          : dayPx >= 48
-            ? formatDayRulerLabelItalian(d, true)
-            : wd === 0 || civil.day === 1
-              ? formatDayRulerLabelItalian(d, true)
-              : String(civil.day);
+    const rightCeilingBeforeToday =
+      d < props.todayDayIndex && Number.isFinite(todayAnchorX) ? todayAnchorX - 8 : w - 4;
+    const availableSpanBudget = compactMultiDayTier1
+      ? Math.min(w - 4, rightCeilingBeforeToday) - headerX
+      : Math.min(w - 4, rawDx2 - 4) - headerX;
 
-      ctx.font = isToday ? T.fonts.rulerDayToday : T.fonts.rulerDay;
-      ctx.fillStyle = isToday ? T.text.rulerToday : wd >= 5 ? T.text.rulerWeekend : T.text.rulerDay;
-
-      const maxLabelBudget = Math.max(
-        16,
-        Math.min(w - headerX - 4, dayPx < 48 ? 72 : visibleW - 10),
-      );
-      const drawnW = drawClippedText(ctx, baseLabel, headerX, 16.5, maxLabelBudget);
-      let rightEdge = headerX + drawnW;
-
-      if (isToday) {
+    if (
+      shouldAttemptDayLabel &&
+      availableSpanBudget >= (isToday ? 28 : 22) &&
+      headerX >= lastDayHeaderRightX + 6
+    ) {
+      if (isToday && dayPx < 92) {
         ctx.font = T.fonts.rulerTodayPill;
-        const pillText = "OGGI";
-        const pillTextW = ctx.measureText(pillText).width;
+        const compactPillText = availableSpanBudget >= 46 ? `OGGI ${civil.day}` : "OGGI";
+        const pillTextW = ctx.measureText(compactPillText).width;
         const pillW = pillTextW + 10;
-        const pillX = rightEdge + 6;
-        if (pillX + pillW <= Math.min(w - 4, Math.max(pillX + pillW, rawDx2 - 4))) {
+        if (pillW <= availableSpanBudget + 2) {
+          ctx.fillStyle = T.overlays.todayPillBg;
+          fillRoundedRect(ctx, headerX, 5.5, pillW, 14, 3.5);
+          ctx.fillStyle = T.overlays.todayPillText;
+          ctx.fillText(compactPillText, headerX + 5, 15.5);
+          lastDayHeaderRightX = headerX + pillW;
+        }
+      } else {
+        const baseLabel =
+          dayPx >= 96 || compactMultiDayTier1
+            ? formatDayRulerLabelItalian(d, false)
+            : formatDayRulerLabelItalian(d, true);
+
+        ctx.font = isToday ? T.fonts.rulerDayToday : T.fonts.rulerDay;
+        ctx.fillStyle = isToday
+          ? T.text.rulerToday
+          : wd >= 5
+            ? T.text.rulerWeekend
+            : T.text.rulerDay;
+
+        let pillReserve = 0;
+        let pillW = 0;
+        const pillText = "OGGI";
+        if (isToday) {
+          ctx.save();
+          ctx.font = T.fonts.rulerTodayPill;
+          pillW = ctx.measureText(pillText).width + 10;
+          ctx.restore();
+          if (availableSpanBudget >= pillW + 30) {
+            pillReserve = pillW + 6;
+          }
+        }
+
+        const drawnW = drawClippedText(
+          ctx,
+          baseLabel,
+          headerX,
+          16.5,
+          Math.max(16, availableSpanBudget - pillReserve),
+        );
+        let rightEdge = headerX + drawnW;
+
+        if (isToday && pillReserve > 0 && drawnW > 0) {
+          const pillX = rightEdge + 6;
+          ctx.font = T.fonts.rulerTodayPill;
           ctx.fillStyle = T.overlays.todayPillBg;
           fillRoundedRect(ctx, pillX, 5.5, pillW, 14, 3.5);
           ctx.fillStyle = T.overlays.todayPillText;
           ctx.fillText(pillText, pillX + 5, 15.5);
           rightEdge = pillX + pillW;
         }
+        if (drawnW > 0) {
+          lastDayHeaderRightX = rightEdge;
+        }
       }
-      lastDayHeaderRightX = rightEdge;
     }
 
-    // Tier 2 Tabular Clock Ticks & Labels
+    // Tier 2 Tabular Clock Ticks & Labels (or Tabular Day Numbers at Month/Multi-Week Zoom)
     if (clockSpec.minorMin < MINUTES_PER_DAY) {
       ctx.font = T.fonts.rulerClock;
       for (let off = 0; off < MINUTES_PER_DAY; off += clockSpec.minorMin) {
@@ -702,6 +749,21 @@ export function renderHorizontalCalendarCanvas(
             lastClockTickRightX = lx + labelW;
           }
         }
+      }
+    } else if (visibleW >= 14) {
+      ctx.font = T.fonts.rulerClock;
+      const dayNum = String(civil.day).padStart(2, "0");
+      const labelW = ctx.measureText(dayNum).width;
+      const lx =
+        rawDx1 >= 0 ? rawDx1 + Math.max(3, Math.min(6, (dayPx - labelW) / 2)) : visibleDx1 + 3;
+      if (lx >= lastClockTickRightX + 5 && lx + labelW + 3 <= Math.min(w, rawDx2 + 2)) {
+        ctx.fillStyle = isToday
+          ? T.text.rulerToday
+          : wd === 0
+            ? T.text.rulerClockMajor
+            : T.text.rulerClockMinor;
+        ctx.fillText(dayNum, lx, geometry.rulerHeightPx - 6.5);
+        lastClockTickRightX = lx + labelW;
       }
     }
   }
@@ -883,7 +945,8 @@ function drawEventClipCard(
     queryNorm.length === 0 ||
     instance.title.toLowerCase().includes(queryNorm) ||
     instance.location.toLowerCase().includes(queryNorm) ||
-    instance.description.toLowerCase().includes(queryNorm);
+    instance.description.toLowerCase().includes(queryNorm) ||
+    instance.attendees.some((a) => a.toLowerCase().includes(queryNorm));
 
   ctx.save();
   if (!matchesSearch) {

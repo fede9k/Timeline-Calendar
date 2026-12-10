@@ -21,6 +21,9 @@ export function useNleGlobalShortcuts({
 }: UseNleGlobalShortcutsParams): void {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.defaultPrevented) {
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
 
       if (mod && e.key.toLowerCase() === "k") {

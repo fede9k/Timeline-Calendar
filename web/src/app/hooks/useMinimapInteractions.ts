@@ -7,6 +7,7 @@ import {
 import {
   type CalendarSessionAction,
   type CalendarSessionState,
+  MAX_VIEWPORT_SPAN_MIN,
   MIN_VIEWPORT_SPAN_MIN,
 } from "../../domain/calendarSession";
 import type { PointerInteraction } from "./timelineInteractionMath";
@@ -100,15 +101,15 @@ function computeMinimapDragViewport(
     };
   }
   if (active.mode === "RESIZE_LEFT") {
-    const start = Math.min(
-      active.initialEndMin - MIN_VIEWPORT_SPAN_MIN,
-      active.initialStartMin + deltaMin,
+    const start = Math.max(
+      active.initialEndMin - MAX_VIEWPORT_SPAN_MIN,
+      Math.min(active.initialEndMin - MIN_VIEWPORT_SPAN_MIN, active.initialStartMin + deltaMin),
     );
     return { viewportStartMin: start, viewportSpanMin: active.initialEndMin - start };
   }
-  const end = Math.max(
-    active.initialStartMin + MIN_VIEWPORT_SPAN_MIN,
-    active.initialEndMin + deltaMin,
+  const end = Math.min(
+    active.initialStartMin + MAX_VIEWPORT_SPAN_MIN,
+    Math.max(active.initialStartMin + MIN_VIEWPORT_SPAN_MIN, active.initialEndMin + deltaMin),
   );
   return {
     viewportStartMin: active.initialStartMin,

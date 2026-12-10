@@ -54,6 +54,10 @@ export function getOrCreateTenantId(): string {
   return ephemeral;
 }
 
+export function resetTenantSessionForTests(): void {
+  cachedTenantId = null;
+}
+
 function formatUuidBytes(bytes: Uint8Array): string {
   const hex: string[] = [];
   for (let i = 0; i < 16; i += 1) {

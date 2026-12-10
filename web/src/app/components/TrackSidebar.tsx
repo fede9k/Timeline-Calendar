@@ -1,9 +1,9 @@
-import { type CSSProperties, type FormEvent, type RefObject, useState } from "react";
+import { type CSSProperties, type FormEvent, type RefObject, useRef, useState } from "react";
 import { resolveTrackPalette } from "../../adapters/canvas/canvasTheme";
 import type { CalendarTrack } from "../../domain/calendarModel";
 import type { MultiTrackLayoutGeometry } from "../../domain/trackLayout";
 import { Icon } from "./Icon";
-import { TrackColorPopover } from "./TrackColorPopover";
+import { HiddenTracksTray, type PopoverAnchorBox, TrackColorPopover } from "./TrackColorPopover";
 
 export interface TrackSidebarProps {
   readonly geometry: MultiTrackLayoutGeometry;
@@ -35,9 +35,13 @@ export function TrackSidebar({
   onDeleteTrack,
 }: TrackSidebarProps) {
   const [newTrackName, setNewTrackName] = useState<string>("");
-  const [colorPopoverTrackId, setColorPopoverTrackId] = useState<string | null>(null);
+  const [colorPopover, setColorPopover] = useState<{
+    readonly trackId: string;
+    readonly anchorBox: PopoverAnchorBox;
+  } | null>(null);
   const [renamingTrackId, setRenamingTrackId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState<string>("");
+  const cancelRenameRef = useRef(false);
 
   const hiddenTracks = allTracks.filter((t) => !t.visible);
 
@@ -50,6 +54,10 @@ export function TrackSidebar({
   };
 
   const commitRename = (trackId: string): void => {
+    if (cancelRenameRef.current) {
+      cancelRenameRef.current = false;
+      return;
+    }
     const clean = renameDraft.trim();
     if (clean.length > 0) onRenameTrack(trackId, clean);
     setRenamingTrackId(null);
@@ -79,7 +87,11 @@ export function TrackSidebar({
             value={newTrackName}
             onChange={(e) => setNewTrackName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") onSetAddingTrack(false);
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                onSetAddingTrack(false);
+              }
             }}
             placeholder="Nome calendario..."
             aria-label="Nome nuovo calendario"
@@ -100,12 +112,15 @@ export function TrackSidebar({
       <div
         ref={scrollRef}
         className="nle-track-list-scroll"
-        onScroll={(e) => onScrollTopChange(e.currentTarget.scrollTop)}
+        onScroll={(e) => {
+          onScrollTopChange(e.currentTarget.scrollTop);
+          if (colorPopover !== null) setColorPopover(null);
+        }}
       >
         {geometry.trackRows.map((row) => {
           const palette = resolveTrackPalette(row.track.color);
           const count = trackEventCounts.get(row.track.id) ?? 0;
-          const isPopoverOpen = colorPopoverTrackId === row.track.id;
+          const isPopoverOpen = colorPopover?.trackId === row.track.id;
           const isRenaming = renamingTrackId === row.track.id;
 
           return (
@@ -136,8 +151,15 @@ export function TrackSidebar({
                     onChange={(e) => setRenameDraft(e.target.value)}
                     onBlur={() => commitRename(row.track.id)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") commitRename(row.track.id);
-                      if (e.key === "Escape") setRenamingTrackId(null);
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        commitRename(row.track.id);
+                      } else if (e.key === "Escape") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        cancelRenameRef.current = true;
+                        setRenamingTrackId(null);
+                      }
                     }}
                     aria-label="Rinomina calendario"
                   />
@@ -146,6 +168,7 @@ export function TrackSidebar({
                     className="nle-track-name"
                     title={`${row.track.name} (doppio clic per rinominare)`}
                     onDoubleClick={() => {
+                      cancelRenameRef.current = false;
                       setRenameDraft(row.track.name);
                       setRenamingTrackId(row.track.id);
                     }}
@@ -165,21 +188,33 @@ export function TrackSidebar({
                 aria-label={`Colore traccia ${row.track.name}`}
                 aria-expanded={isPopoverOpen}
                 onMouseDown={(e) => e.stopPropagation()}
-                onClick={() => setColorPopoverTrackId(isPopoverOpen ? null : row.track.id)}
+                onClick={(e) => {
+                  if (isPopoverOpen) {
+                    setColorPopover(null);
+                  } else {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setColorPopover({
+                      trackId: row.track.id,
+                      anchorBox: { top: r.top, bottom: r.bottom, right: r.right },
+                    });
+                  }
+                }}
                 title="Scegli tinta traccia o opzioni"
               />
 
-              {isPopoverOpen && (
+              {isPopoverOpen && colorPopover !== null && (
                 <TrackColorPopover
                   currentColorHex={row.track.color}
                   canDelete={allTracks.length > 1}
+                  anchorBox={colorPopover.anchorBox}
                   onSelectColor={(hex) => onSetTrackColor(row.track.id, hex)}
                   onStartRename={() => {
+                    cancelRenameRef.current = false;
                     setRenameDraft(row.track.name);
                     setRenamingTrackId(row.track.id);
                   }}
                   onDelete={() => onDeleteTrack(row.track.id)}
-                  onClose={() => setColorPopoverTrackId(null)}
+                  onClose={() => setColorPopover(null)}
                 />
               )}
             </div>
@@ -187,31 +222,7 @@ export function TrackSidebar({
         })}
       </div>
 
-      {hiddenTracks.length > 0 && (
-        <div className="nle-hidden-tray">
-          <div className="nle-section-tag tabular-nums">
-            CALENDARI NASCOSTI ({hiddenTracks.length})
-          </div>
-          <div className="nle-hidden-tray-list">
-            {hiddenTracks.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className="nle-hidden-chip"
-                onClick={() => onToggleVisibility(t.id)}
-                title="Mostra di nuovo sulla timeline"
-              >
-                <span
-                  className="nle-color-dot"
-                  style={{ "--dot-color": resolveTrackPalette(t.color).rail } as CSSProperties}
-                />
-                <span>{t.name}</span>
-                <Icon name="eye" size={12} />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      <HiddenTracksTray hiddenTracks={hiddenTracks} onToggleVisibility={onToggleVisibility} />
     </aside>
   );
 }

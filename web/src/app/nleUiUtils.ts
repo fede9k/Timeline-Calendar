@@ -87,8 +87,7 @@ export function computeCenteredPresetViewport(
     nextStart = Math.floor(centerMin / MINUTES_PER_DAY) * MINUTES_PER_DAY;
   } else if (targetSpanMin === MINUTES_PER_WEEK) {
     const centerDay = Math.floor(centerMin / MINUTES_PER_DAY);
-    const wd = (((centerDay + 3) % 7) + 7) % 7;
-    nextStart = (centerDay - wd) * MINUTES_PER_DAY;
+    nextStart = startOfWeekDayIndex(centerDay) * MINUTES_PER_DAY;
   }
   return { viewportStartMin: nextStart, viewportSpanMin: targetSpanMin };
 }
