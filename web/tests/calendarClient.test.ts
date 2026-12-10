@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  fetchRemoteCalendar,
   generateDeterministicFallbackUuid,
   generateUuidV4,
   getOrCreateTenantId,
-  probeWorkspaceSnapshot,
-} from "../src/adapters/api/workspaceClient";
+  pushCalendarMutation,
+} from "../src/adapters/api/calendarClient";
 
 const RFC4122_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-describe("Workspace Background Sync Client (UUID v4 & Offline-First Degradation)", () => {
+describe("Encrypted Calendar Sync Client (UUID v4, GDPR Zero-Storage & Offline-First)", () => {
   it("generates canonical RFC 4122 UUID v4 tenant identifiers and deterministic fallbacks", () => {
     const primary = generateUuidV4();
     expect(primary).toMatch(RFC4122_V4_RE);
@@ -60,10 +61,7 @@ describe("Workspace Background Sync Client (UUID v4 & Offline-First Degradation)
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (() => Promise.reject(new Error("ECONNREFUSED"))) as typeof fetch;
     try {
-      const result = await probeWorkspaceSnapshot(
-        "2026-03-16",
-        "11111111-2222-4333-8444-555555555555",
-      );
+      const result = await fetchRemoteCalendar("11111111-2222-4333-8444-555555555555");
       expect(result).toEqual({
         ok: false,
         offline: true,
@@ -74,23 +72,19 @@ describe("Workspace Background Sync Client (UUID v4 & Offline-First Degradation)
     }
   });
 
-  it("recovers transparently from a single transient proxy reset (ECONNRESET / 502) on retry", async () => {
+  it("recovers transparently from a single transient proxy reset (502) on retry", async () => {
     const originalFetch = globalThis.fetch;
     let attempts = 0;
     const mockSnapshot = {
       revision: 1,
-      dayInPointMin: 0,
-      dayOutPointMin: 10080,
-      playheadMin: 540,
-      anchors: [],
-      storyline: [],
-      mediaPool: [],
-      layout: { scheduledSlices: [], overflow: [] },
+      idempotentReplay: false,
+      tracks: [],
+      events: [],
     };
     globalThis.fetch = (async () => {
       attempts += 1;
       if (attempts === 1) {
-        return new Response("Bad Gateway (ECONNRESET)", { status: 502 });
+        return new Response("Bad Gateway", { status: 502 });
       }
       return new Response(JSON.stringify(mockSnapshot), {
         status: 200,
@@ -98,8 +92,13 @@ describe("Workspace Background Sync Client (UUID v4 & Offline-First Degradation)
       });
     }) as typeof fetch;
     try {
-      const result = await probeWorkspaceSnapshot(
-        "2026-03-16",
+      const result = await pushCalendarMutation(
+        {
+          mutationId: "mut-1",
+          type: "REPLACE_SNAPSHOT",
+          tracks: [],
+          events: [],
+        },
         "11111111-2222-4333-8444-555555555555",
       );
       expect(attempts).toBe(2);

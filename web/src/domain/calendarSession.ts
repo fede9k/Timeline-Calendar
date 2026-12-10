@@ -19,13 +19,14 @@ export const MAX_VIEWPORT_SPAN_MIN = 45 * MINUTES_PER_DAY; // 45 days
 const MAX_UNDO_HISTORY = 50;
 
 export const TRACK_COLOR_PALETTE = [
-  "#3b82f6", // Blu Lavoro
-  "#8b5cf6", // Viola Progetti
-  "#10b981", // Verde Personale
-  "#f59e0b", // Ambra Scadenze
-  "#ef4444", // Rosso Urgenze
-  "#06b6d4", // Ciano Team
-  "#ec4899", // Rosa Eventi
+  "#4C8BF5", // Cobalt
+  "#8E6BF6", // Iris
+  "#25B87A", // Emerald
+  "#E5A429", // Amber
+  "#E55381", // Rose
+  "#1FB6D4", // Cyan
+  "#EA6E34", // Tangerine
+  "#8E96A4", // Graphite
 ] as const;
 
 export interface CalendarDataSnapshot {
@@ -129,6 +130,7 @@ export type CalendarSessionAction =
     }
   | { readonly type: "TOGGLE_TRACK_VISIBILITY"; readonly trackId: string }
   | { readonly type: "CYCLE_TRACK_COLOR"; readonly trackId: string }
+  | { readonly type: "SET_TRACK_COLOR"; readonly trackId: string; readonly color: string }
   | { readonly type: "RENAME_TRACK"; readonly trackId: string; readonly name: string }
   | { readonly type: "DELETE_TRACK"; readonly trackId: string }
   | {
@@ -170,28 +172,28 @@ export function buildDefaultCalendarsAndEvents(todayDayIndex: number): CalendarD
     {
       id: "cal-work",
       name: "Lavoro & Riunioni",
-      color: "#3b82f6",
+      color: "#4C8BF5",
       visible: true,
       sortOrder: 0,
     },
     {
       id: "cal-projects",
       name: "Progetti & Sviluppo",
-      color: "#8b5cf6",
+      color: "#8E6BF6",
       visible: true,
       sortOrder: 1,
     },
     {
       id: "cal-personal",
       name: "Personale",
-      color: "#10b981",
+      color: "#25B87A",
       visible: true,
       sortOrder: 2,
     },
     {
       id: "cal-deadlines",
       name: "Scadenze & Trasferte",
-      color: "#f59e0b",
+      color: "#E5A429",
       visible: true,
       sortOrder: 3,
     },
@@ -789,7 +791,7 @@ export function applyCalendarAction(
       const color =
         action.color ??
         TRACK_COLOR_PALETTE[state.tracks.length % TRACK_COLOR_PALETTE.length] ??
-        "#3b82f6";
+        "#4C8BF5";
       const newTrack: CalendarTrack = {
         id: uniqueId,
         name: cleanName,
@@ -816,12 +818,28 @@ export function applyCalendarAction(
         if (t.id !== action.trackId) {
           return t;
         }
-        const idx = TRACK_COLOR_PALETTE.indexOf(t.color as (typeof TRACK_COLOR_PALETTE)[number]);
-        const nextColor = TRACK_COLOR_PALETTE[(idx + 1) % TRACK_COLOR_PALETTE.length] ?? "#3b82f6";
+        const idx = TRACK_COLOR_PALETTE.findIndex((c) => c.toLowerCase() === t.color.toLowerCase());
+        const nextColor = TRACK_COLOR_PALETTE[(idx + 1) % TRACK_COLOR_PALETTE.length] ?? "#4C8BF5";
         return { ...t, color: nextColor };
       });
       return pushUndoMutation(state, {
         tracks: nextTracks,
+        events: state.events,
+      });
+    }
+    case "SET_TRACK_COLOR": {
+      const normalized = action.color.trim();
+      if (!/^#[0-9A-Fa-f]{6}$/.test(normalized)) {
+        return state;
+      }
+      const target = state.tracks.find((t) => t.id === action.trackId);
+      if (target === undefined || target.color.toLowerCase() === normalized.toLowerCase()) {
+        return state;
+      }
+      return pushUndoMutation(state, {
+        tracks: state.tracks.map((t) =>
+          t.id === action.trackId ? { ...t, color: normalized } : t,
+        ),
         events: state.events,
       });
     }

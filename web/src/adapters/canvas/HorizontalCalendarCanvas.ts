@@ -1,5 +1,6 @@
 import type { CalendarTrack, NleToolMode } from "../../domain/calendarModel";
 import {
+  civilFromDays,
   dayIndexFromMin,
   formatDayRulerLabelItalian,
   formatDurationBadgeItalian,
@@ -11,6 +12,7 @@ import {
   weekdayMondayZero,
 } from "../../domain/civilTime";
 import type { MultiTrackLayoutGeometry, PositionedClip } from "../../domain/trackLayout";
+import { hexToRgba, OBSIDIAN_CANVAS_TOKENS, resolveTrackPalette } from "./canvasTheme";
 
 export interface DraftEventPreview {
   readonly trackId: string;
@@ -73,6 +75,8 @@ export interface NavigatorMinimapProps {
 }
 
 const TRIM_HANDLE_HIT_PX = 8;
+const CLIP_RAIL_WIDTH_PX = 3.5;
+const CLIP_RADIUS_PX = 6;
 
 export function canvasXToMinute(
   offsetX: number,
@@ -102,7 +106,6 @@ export function computePanoramicBounds(
   const panoDays = Math.max(28, Math.ceil((viewportSpanMin / MINUTES_PER_DAY) * 3));
   const panoSpanMin = panoDays * MINUTES_PER_DAY;
   const centerDay = Math.floor((viewportStartMin + viewportSpanMin / 2) / MINUTES_PER_DAY);
-  // Anchor panoramic window in 7-day steps so dragging smoothly within a week doesn't jitter the minimap background
   const snappedWeekCenterDay = Math.floor(centerDay / 7) * 7 + 3;
   const panoStartDay = snappedWeekCenterDay - Math.floor(panoDays / 2);
   return {
@@ -131,7 +134,6 @@ export function hitTestHorizontalCalendarCanvas(
     return { kind: "RULER", minute };
   }
 
-  // Sticky All-Day Lane
   if (offsetY >= geometry.allDayTopY && offsetY < pinnedBottomY) {
     const hitAllDay = hitTestClipList(
       geometry.allDayClips,
@@ -147,7 +149,6 @@ export function hitTestHorizontalCalendarCanvas(
     return { kind: "EMPTY_ALL_DAY", minute };
   }
 
-  // Scrollable Timed Calendar Tracks
   const contentY = offsetY + scrollTopPx;
   for (const row of geometry.trackRows) {
     if (contentY >= row.topY && contentY < row.topY + row.heightPx) {
@@ -181,7 +182,6 @@ function hitTestClipList(
   viewportStartMin: number,
   viewportSpanMin: number,
 ): CanvasHitTarget | null {
-  // Iterate in reverse so topmost drawn clip wins if visual min-width clamps touch
   for (let i = clips.length - 1; i >= 0; i -= 1) {
     const clip = clips[i];
     if (clip === undefined) {
@@ -223,12 +223,13 @@ function hitTestClipList(
 }
 
 /**
- * Renders the top 34px FCPX Panoramic Overview Navigator Bar with draggable/resizable viewport lens.
+ * Renders the 34px FCPX Panoramic Overview Navigator Bar with draggable/resizable Amber viewport lens.
  */
 export function renderCalendarNavigatorMinimap(
   canvas: HTMLCanvasElement,
   props: NavigatorMinimapProps,
 ): void {
+  const T = OBSIDIAN_CANVAS_TOKENS;
   const dpr = Math.max(1, props.devicePixelRatio || 1);
   const targetW = Math.max(1, Math.round(props.cssWidth * dpr));
   const targetH = Math.max(1, Math.round(props.cssHeight * dpr));
@@ -250,14 +251,14 @@ export function renderCalendarNavigatorMinimap(
   const toX = (m: number): number =>
     ((m - props.panoStartMin) / Math.max(1, props.panoSpanMin)) * w;
 
-  ctx.fillStyle = "#0a0d12";
+  ctx.fillStyle = T.surfaces.minimapBed;
   ctx.fillRect(0, 0, w, h);
 
   const firstDay = dayIndexFromMin(props.panoStartMin);
   const lastDay = dayIndexFromMin(panoEndMin) + 1;
   let lastDayTextRightX = -100;
 
-  ctx.font = "600 9.5px system-ui, -apple-system, sans-serif";
+  ctx.font = T.fonts.minimapDay;
   for (let d = firstDay; d <= lastDay; d += 1) {
     const dayMin = d * MINUTES_PER_DAY;
     const x = toX(dayMin);
@@ -268,35 +269,44 @@ export function renderCalendarNavigatorMinimap(
 
     const wd = weekdayMondayZero(d);
     if (wd >= 5) {
-      ctx.fillStyle = "rgba(30, 41, 59, 0.26)";
+      ctx.fillStyle = T.tints.weekendColumn;
       ctx.fillRect(x, 0, nextX - x, h);
     }
     if (d === props.todayDayIndex) {
-      ctx.fillStyle = "rgba(59, 130, 246, 0.16)";
+      ctx.fillStyle = T.tints.todayMinimap;
       ctx.fillRect(x, 0, nextX - x, h);
     }
 
-    ctx.strokeStyle = wd === 0 ? "#2d3a4d" : "#18202c";
-    ctx.lineWidth = wd === 0 ? 1.2 : 1;
+    ctx.strokeStyle = wd === 0 ? T.hairlines.minimapWeek : T.hairlines.minimapDay;
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(Math.round(x) + 0.5, 0);
     ctx.lineTo(Math.round(x) + 0.5, h);
     ctx.stroke();
 
+    const labelX = Math.max(2, x + 3);
     if (
-      (wd === 0 || d === props.todayDayIndex || nextX - x >= 44) &&
-      x + 3 >= lastDayTextRightX + 8
+      (wd === 0 || d === props.todayDayIndex || nextX - x >= 46) &&
+      labelX >= lastDayTextRightX + 10
     ) {
-      const label = formatDayRulerLabelItalian(d, nextX - x < 64);
-      ctx.fillStyle = d === props.todayDayIndex ? "#60a5fa" : wd === 0 ? "#cbd5e1" : "#64748b";
-      ctx.fillText(label, x + 3, 10);
-      lastDayTextRightX = x + 3 + ctx.measureText(label).width;
+      const label = formatDayRulerLabelItalian(d, nextX - x < 68);
+      const textW = ctx.measureText(label).width;
+      if (labelX + textW <= w - 4) {
+        ctx.fillStyle =
+          d === props.todayDayIndex
+            ? T.text.minimapToday
+            : wd === 0
+              ? T.text.minimapWeek
+              : T.text.minimapDay;
+        ctx.fillText(label, labelX, 10.5);
+        lastDayTextRightX = labelX + textW;
+      }
     }
   }
 
-  // Miniaturized colored event bars
+  // Miniaturized calibrated event bars
   const rows = Math.max(1, Math.min(6, props.trackCount));
-  const areaTop = 13;
+  const areaTop = 14;
   const areaH = Math.max(10, h - areaTop - 3);
   const laneH = Math.max(2.5, Math.floor(areaH / rows));
 
@@ -309,16 +319,16 @@ export function renderCalendarNavigatorMinimap(
     const cw = Math.max(2, cx2 - cx1);
     const rowIdx = Math.min(rows - 1, Math.max(0, c.trackIndex));
     const cy = areaTop + rowIdx * laneH;
-    ctx.fillStyle = c.color;
-    ctx.globalAlpha = 0.85;
-    ctx.fillRect(cx1, cy, cw, Math.max(2, laneH - 1));
+    ctx.fillStyle = resolveTrackPalette(c.color).rail;
+    ctx.globalAlpha = 0.88;
+    fillRoundedRect(ctx, cx1, cy, cw, Math.max(2, laneH - 1), 1);
   }
   ctx.globalAlpha = 1;
 
   // Now marker on minimap
   if (props.nowEpochMin >= props.panoStartMin && props.nowEpochMin <= panoEndMin) {
     const nx = Math.round(toX(props.nowEpochMin)) + 0.5;
-    ctx.strokeStyle = "#f43f5e";
+    ctx.strokeStyle = T.overlays.playheadRed;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(nx, 0);
@@ -326,11 +336,11 @@ export function renderCalendarNavigatorMinimap(
     ctx.stroke();
   }
 
-  // Amber FCPX Viewport Lens + dim outside curtains
-  const lx1 = Math.max(0, Math.min(w - 6, toX(props.viewportStartMin)));
-  const lx2 = Math.max(lx1 + 10, Math.min(w, toX(props.viewportStartMin + props.viewportSpanMin)));
+  // FCPX Amber Viewport Lens + dimmed outside curtains
+  const lx1 = Math.max(0, Math.min(w - 10, toX(props.viewportStartMin)));
+  const lx2 = Math.max(lx1 + 12, Math.min(w, toX(props.viewportStartMin + props.viewportSpanMin)));
 
-  ctx.fillStyle = "rgba(5, 8, 12, 0.52)";
+  ctx.fillStyle = T.surfaces.minimapCurtain;
   if (lx1 > 0) {
     ctx.fillRect(0, 0, lx1, h);
   }
@@ -338,25 +348,33 @@ export function renderCalendarNavigatorMinimap(
     ctx.fillRect(lx2, 0, w - lx2, h);
   }
 
-  ctx.strokeStyle = "#f59e0b";
+  const lensW = Math.max(10, lx2 - lx1);
+  ctx.strokeStyle = T.overlays.lensAmber;
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(lx1 + 0.75, 1.5, Math.max(6, lx2 - lx1 - 1.5), h - 3);
+  strokeRoundedRect(ctx, lx1 + 0.75, 1.5, lensW - 1.5, h - 3, 4);
 
-  // Left & right lens resize grips
-  ctx.fillStyle = "#f59e0b";
-  ctx.fillRect(lx1, 1, 4, h - 2);
-  ctx.fillRect(Math.max(lx1 + 4, lx2 - 4), 1, 4, h - 2);
+  // Tactile left & right lens resize grips with notches
+  const gripW = 5;
+  ctx.fillStyle = T.overlays.lensAmber;
+  fillRoundedRect(ctx, lx1, 1, gripW, h - 2, 2);
+  fillRoundedRect(ctx, Math.max(lx1 + gripW, lx2 - gripW), 1, gripW, h - 2, 2);
+
+  ctx.fillStyle = T.overlays.lensGripNotch;
+  const midY = Math.round(h / 2);
+  ctx.fillRect(lx1 + 2, midY - 4, 1, 8);
+  ctx.fillRect(Math.max(lx1 + gripW, lx2 - gripW) + 2, midY - 4, 1, 8);
 
   ctx.restore();
 }
 
 /**
- * High-DPI 60fps HTML5 Canvas 2D Horizontal Multi-Track Google Calendar + FCPX Timeline Renderer.
+ * High-DPI 60fps HTML5 Canvas 2D Horizontal Multi-Track Google Calendar + Obsidian Studio NLE Renderer.
  */
 export function renderHorizontalCalendarCanvas(
   canvas: HTMLCanvasElement,
   props: HorizontalCalendarRenderProps,
 ): void {
+  const T = OBSIDIAN_CANVAS_TOKENS;
   const dpr = Math.max(1, props.devicePixelRatio || 1);
   const targetW = Math.max(1, Math.round(props.cssWidth * dpr));
   const targetH = Math.max(1, Math.round(props.cssHeight * dpr));
@@ -383,8 +401,8 @@ export function renderHorizontalCalendarCanvas(
   const { geometry } = props;
   const pinnedBottomY = geometry.allDayTopY + geometry.allDayHeightPx;
 
-  // Base dark NLE background
-  ctx.fillStyle = "#0e131a";
+  // Obsidian Timeline Bed (#090A0C)
+  ctx.fillStyle = T.surfaces.timelineBed;
   ctx.fillRect(0, 0, w, h);
 
   const firstDay = dayIndexFromMin(winStart);
@@ -400,7 +418,7 @@ export function renderHorizontalCalendarCanvas(
   ctx.rect(0, pinnedBottomY, w, Math.max(0, h - pinnedBottomY));
   ctx.clip();
 
-  // 1a. Track Horizontal Backgrounds
+  // 1a. Alternating Obsidian Track Backgrounds (#090A0C / #0D0F12)
   for (let idx = 0; idx < geometry.trackRows.length; idx += 1) {
     const row = geometry.trackRows[idx];
     if (row === undefined) {
@@ -410,7 +428,7 @@ export function renderHorizontalCalendarCanvas(
     if (drawY + row.heightPx < pinnedBottomY || drawY > h) {
       continue;
     }
-    ctx.fillStyle = idx % 2 === 0 ? "#111720" : "#0e131b";
+    ctx.fillStyle = idx % 2 === 0 ? T.surfaces.trackEven : T.surfaces.trackOdd;
     ctx.fillRect(0, drawY, w, row.heightPx);
   }
 
@@ -426,19 +444,18 @@ export function renderHorizontalCalendarCanvas(
     const wd = weekdayMondayZero(d);
 
     if (wd >= 5) {
-      ctx.fillStyle = "rgba(30, 41, 59, 0.20)";
+      ctx.fillStyle = T.tints.weekendColumn;
       ctx.fillRect(dx1, pinnedBottomY, dx2 - dx1, h - pinnedBottomY);
     }
     if (d === props.todayDayIndex) {
-      ctx.fillStyle = "rgba(59, 130, 246, 0.05)";
+      ctx.fillStyle = T.tints.todayColumn;
       ctx.fillRect(dx1, pinnedBottomY, dx2 - dx1, h - pinnedBottomY);
     }
 
-    // Subtle night shading [00:00..08:00) and [20:00..24:00) when zoomed closer than 21 days
     if (winSpan <= 21 * MINUTES_PER_DAY) {
       const morningEndX = toX(dayStartMin + 8 * MINUTES_PER_HOUR);
       const eveningStartX = toX(dayStartMin + 20 * MINUTES_PER_HOUR);
-      ctx.fillStyle = "rgba(6, 9, 14, 0.34)";
+      ctx.fillStyle = T.tints.nightBand;
       if (morningEndX > dx1) {
         ctx.fillRect(dx1, pinnedBottomY, morningEndX - dx1, h - pinnedBottomY);
       }
@@ -447,7 +464,6 @@ export function renderHorizontalCalendarCanvas(
       }
     }
 
-    // Intra-day vertical clock grid lines
     if (clockSpec.minorMin < MINUTES_PER_DAY) {
       for (let off = clockSpec.minorMin; off < MINUTES_PER_DAY; off += clockSpec.minorMin) {
         const tMin = dayStartMin + off;
@@ -456,7 +472,7 @@ export function renderHorizontalCalendarCanvas(
         }
         const gx = Math.round(toX(tMin)) + 0.5;
         const isMajor = off % clockSpec.labelMin === 0;
-        ctx.strokeStyle = isMajor ? "#1e2734" : "#161d27";
+        ctx.strokeStyle = isMajor ? T.hairlines.gridMajor : T.hairlines.gridMinor;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(gx, pinnedBottomY);
@@ -465,24 +481,24 @@ export function renderHorizontalCalendarCanvas(
       }
     }
 
-    // Midnight Day Divider Line
     const divX = Math.round(dx1) + 0.5;
-    ctx.strokeStyle = wd === 0 ? "#37475e" : "#273344";
-    ctx.lineWidth = wd === 0 ? 1.5 : 1;
+    ctx.strokeStyle = wd === 0 ? T.hairlines.weekDivider : T.hairlines.dayDivider;
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(divX, pinnedBottomY);
     ctx.lineTo(divX, h);
     ctx.stroke();
   }
 
-  // 1c. Track Horizontal Dividers & Subtle Sub-Lane Guides
+  // 1c. Track Horizontal Hairlines & Sub-Lane Guides
   for (const row of geometry.trackRows) {
     const drawY = row.topY - props.scrollTopPx;
     if (drawY + row.heightPx < pinnedBottomY || drawY > h) {
       continue;
     }
     if (row.laneCount > 1) {
-      ctx.strokeStyle = "rgba(48, 58, 74, 0.35)";
+      ctx.strokeStyle = T.hairlines.subLaneDash;
+      ctx.lineWidth = 1;
       ctx.setLineDash([3, 4]);
       for (let s = 1; s < row.laneCount; s += 1) {
         const sy = Math.round(drawY + 8 + s * 54) + 0.5;
@@ -495,7 +511,7 @@ export function renderHorizontalCalendarCanvas(
     }
 
     const bottomLineY = Math.round(drawY + row.heightPx) + 0.5;
-    ctx.strokeStyle = "#222c3a";
+    ctx.strokeStyle = T.hairlines.trackDivider;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, bottomLineY);
@@ -503,21 +519,17 @@ export function renderHorizontalCalendarCanvas(
     ctx.stroke();
   }
 
-  // 1d. Timed Calendar Event Clips (compute next clip X per sub-lane for collision-free side labels at wide zoom)
+  // 1d. Timed Calendar Event Clip Cards (sorted per sub-lane for anti-collision side callouts)
   const queryNorm = props.searchQuery.trim().toLowerCase();
   for (const row of geometry.trackRows) {
     const rowDrawY = row.topY - props.scrollTopPx;
     if (rowDrawY + row.heightPx < pinnedBottomY || rowDrawY > h) {
       continue;
     }
-    const nextXByInstance = computeNextSubLaneClipXMap(row.clips, toX, w);
-    for (const clip of row.clips) {
-      const nextClipX = nextXByInstance.get(clip.instance.instanceId) ?? w;
-      drawEventClipCard(ctx, clip, -props.scrollTopPx, toX, w, props, queryNorm, nextClipX);
-    }
+    drawTrackClipsWithAntiCollision(ctx, row.clips, -props.scrollTopPx, toX, w, props, queryNorm);
   }
 
-  // 1e. Ghost Draft Preview on Timed Track (Click & Drag to Create Event)
+  // 1e. Ghost Draft Preview on Timed Track
   if (props.draftPreview !== null && !props.draftPreview.isAllDay) {
     const targetRow = geometry.trackRows.find((r) => r.track.id === props.draftPreview?.trackId);
     if (targetRow !== undefined) {
@@ -537,14 +549,16 @@ export function renderHorizontalCalendarCanvas(
   // =========================================================================
   // LAYER 2: Sticky All-Day Banner Track (y = 48 .. pinnedBottomY)
   // =========================================================================
-  ctx.fillStyle = "#131a24";
+  ctx.fillStyle = T.surfaces.allDayBg;
   ctx.fillRect(0, geometry.allDayTopY, w, geometry.allDayHeightPx);
 
   for (let d = firstDay; d <= lastDay; d += 1) {
     const dayStartMin = d * MINUTES_PER_DAY;
     const dx = Math.round(toX(dayStartMin)) + 0.5;
     if (dx >= 0 && dx <= w) {
-      ctx.strokeStyle = weekdayMondayZero(d) === 0 ? "#37475e" : "#243040";
+      ctx.strokeStyle =
+        weekdayMondayZero(d) === 0 ? T.hairlines.weekDivider : T.hairlines.dayDivider;
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(dx, geometry.allDayTopY);
       ctx.lineTo(dx, pinnedBottomY);
@@ -552,11 +566,7 @@ export function renderHorizontalCalendarCanvas(
     }
   }
 
-  const allDayNextX = computeNextSubLaneClipXMap(geometry.allDayClips, toX, w);
-  for (const clip of geometry.allDayClips) {
-    const nextClipX = allDayNextX.get(clip.instance.instanceId) ?? w;
-    drawEventClipCard(ctx, clip, 0, toX, w, props, queryNorm, nextClipX);
-  }
+  drawTrackClipsWithAntiCollision(ctx, geometry.allDayClips, 0, toX, w, props, queryNorm);
 
   if (props.draftPreview !== null && props.draftPreview.isAllDay) {
     drawDraftClipOverlay(
@@ -569,21 +579,20 @@ export function renderHorizontalCalendarCanvas(
     );
   }
 
-  // Bottom border of sticky All-Day strip
-  ctx.strokeStyle = "#2b384b";
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = T.hairlines.allDayBottom;
+  ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(0, Math.round(pinnedBottomY) + 0.5);
   ctx.lineTo(w, Math.round(pinnedBottomY) + 0.5);
   ctx.stroke();
 
   // =========================================================================
-  // LAYER 3: Sticky 2-Tier FCPX Timecode Ruler (y = 0 .. 48)
+  // LAYER 3: Sticky 2-Tier Obsidian Timecode Ruler (y = 0 .. 48)
   // =========================================================================
   const tier1H = 25;
-  ctx.fillStyle = "#151c27";
+  ctx.fillStyle = T.surfaces.rulerTier1Bg;
   ctx.fillRect(0, 0, w, tier1H);
-  ctx.fillStyle = "#0f151e";
+  ctx.fillStyle = T.surfaces.rulerTier2Bg;
   ctx.fillRect(0, tier1H, w, geometry.rulerHeightPx - tier1H);
 
   let lastDayHeaderRightX = -100;
@@ -604,17 +613,16 @@ export function renderHorizontalCalendarCanvas(
     const isToday = d === props.todayDayIndex;
 
     if (isToday && visibleW > 0) {
-      ctx.fillStyle = "rgba(59, 130, 246, 0.22)";
+      ctx.fillStyle = T.tints.todayRuler;
       ctx.fillRect(visibleDx1, 0, visibleW, tier1H);
     } else if (wd >= 5 && visibleW > 0) {
-      ctx.fillStyle = "rgba(30, 41, 59, 0.35)";
+      ctx.fillStyle = T.tints.weekendRuler;
       ctx.fillRect(visibleDx1, 0, visibleW, tier1H);
     }
 
-    // Day boundary tick in ruler
     if (rawDx1 >= 0 && rawDx1 <= w) {
       const rx = Math.round(rawDx1) + 0.5;
-      ctx.strokeStyle = wd === 0 ? "#475973" : "#2b3748";
+      ctx.strokeStyle = wd === 0 ? T.hairlines.weekDivider : T.hairlines.dayDivider;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(rx, 0);
@@ -622,23 +630,52 @@ export function renderHorizontalCalendarCanvas(
       ctx.stroke();
     }
 
-    // Tier 1 Day Header Text (pinned smoothly to left edge when partially scrolled!)
-    const headerX = visibleDx1 + 6;
-    if (visibleW >= 28 && headerX >= lastDayHeaderRightX + 6) {
-      const compact = dayPx < 92;
-      const baseLabel = formatDayRulerLabelItalian(d, compact);
-      const fullLabel = isToday && visibleW >= 135 ? `${baseLabel} • OGGI` : baseLabel;
-      ctx.font = isToday
-        ? "700 11px system-ui, -apple-system, sans-serif"
-        : "600 11px system-ui, -apple-system, sans-serif";
-      ctx.fillStyle = isToday ? "#60a5fa" : wd >= 5 ? "#94a3b8" : "#e2e8f0";
-      const drawnW = drawClippedText(ctx, fullLabel, headerX, 16, Math.max(18, visibleW - 10));
-      lastDayHeaderRightX = headerX + drawnW;
+    // Tier 1 Day Header + crisp OGGI pill with mathematical anti-collision across all zoom spans
+    const headerX = visibleDx1 + 7;
+    const civil = civilFromDays(d);
+    const shouldAttemptDayLabel =
+      isToday || dayPx >= 48 || wd === 0 || civil.day === 1 || (dayPx >= 26 && d % 2 === 0);
+
+    if (shouldAttemptDayLabel && visibleW >= 42 && headerX >= lastDayHeaderRightX + 8) {
+      const baseLabel =
+        dayPx >= 96
+          ? formatDayRulerLabelItalian(d, false)
+          : dayPx >= 48
+            ? formatDayRulerLabelItalian(d, true)
+            : wd === 0 || civil.day === 1
+              ? formatDayRulerLabelItalian(d, true)
+              : String(civil.day);
+
+      ctx.font = isToday ? T.fonts.rulerDayToday : T.fonts.rulerDay;
+      ctx.fillStyle = isToday ? T.text.rulerToday : wd >= 5 ? T.text.rulerWeekend : T.text.rulerDay;
+
+      const maxLabelBudget = Math.max(
+        16,
+        Math.min(w - headerX - 4, dayPx < 48 ? 72 : visibleW - 10),
+      );
+      const drawnW = drawClippedText(ctx, baseLabel, headerX, 16.5, maxLabelBudget);
+      let rightEdge = headerX + drawnW;
+
+      if (isToday) {
+        ctx.font = T.fonts.rulerTodayPill;
+        const pillText = "OGGI";
+        const pillTextW = ctx.measureText(pillText).width;
+        const pillW = pillTextW + 10;
+        const pillX = rightEdge + 6;
+        if (pillX + pillW <= Math.min(w - 4, Math.max(pillX + pillW, rawDx2 - 4))) {
+          ctx.fillStyle = T.overlays.todayPillBg;
+          fillRoundedRect(ctx, pillX, 5.5, pillW, 14, 3.5);
+          ctx.fillStyle = T.overlays.todayPillText;
+          ctx.fillText(pillText, pillX + 5, 15.5);
+          rightEdge = pillX + pillW;
+        }
+      }
+      lastDayHeaderRightX = rightEdge;
     }
 
-    // Tier 2 Clock Ticks & Labels
+    // Tier 2 Tabular Clock Ticks & Labels
     if (clockSpec.minorMin < MINUTES_PER_DAY) {
-      ctx.font = "10px ui-monospace, SFMono-Regular, Consolas, monospace";
+      ctx.font = T.fonts.rulerClock;
       for (let off = 0; off < MINUTES_PER_DAY; off += clockSpec.minorMin) {
         const tMin = dayStartMin + off;
         if (tMin < winStart || tMin > winEnd) {
@@ -646,9 +683,10 @@ export function renderHorizontalCalendarCanvas(
         }
         const tx = Math.round(toX(tMin)) + 0.5;
         const isLabeled = off % clockSpec.labelMin === 0;
-        ctx.strokeStyle = isLabeled ? "#384659" : "#232d3b";
+        ctx.strokeStyle = isLabeled ? T.hairlines.rulerTickMajor : T.hairlines.rulerTickMinor;
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(tx, isLabeled ? tier1H + 2 : tier1H + 13);
+        ctx.moveTo(tx, isLabeled ? tier1H + 3 : tier1H + 14);
         ctx.lineTo(tx, geometry.rulerHeightPx);
         ctx.stroke();
 
@@ -656,19 +694,20 @@ export function renderHorizontalCalendarCanvas(
           const hr = Math.floor(off / 60);
           const mn = off % 60;
           const label = formatHHMM(hr, mn);
+          const labelW = ctx.measureText(label).width;
           const lx = tx + 4;
-          if (lx >= lastClockTickRightX + 8 && lx + 34 <= w) {
-            ctx.fillStyle = off === 0 ? "#94a3b8" : "#7c8aa0";
-            ctx.fillText(label, lx, geometry.rulerHeightPx - 7);
-            lastClockTickRightX = lx + 33;
+          if (lx >= lastClockTickRightX + 10 && lx + labelW + 4 <= w) {
+            ctx.fillStyle = off === 0 ? T.text.rulerClockMajor : T.text.rulerClockMinor;
+            ctx.fillText(label, lx, geometry.rulerHeightPx - 6.5);
+            lastClockTickRightX = lx + labelW;
           }
         }
       }
     }
   }
 
-  // Ruler separator lines
-  ctx.strokeStyle = "#232e3d";
+  // Ruler hairlines
+  ctx.strokeStyle = T.hairlines.rulerSeparator;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(0, tier1H + 0.5);
@@ -678,7 +717,7 @@ export function renderHorizontalCalendarCanvas(
   ctx.stroke();
 
   // =========================================================================
-  // LAYER 4: Global Overlays (Yellow Snap Guide, Live Now Playhead, FCPX Skimmer, Live HUD)
+  // LAYER 4: Global NLE Overlays (Magnetic Snap Guide, Geometric Playhead, Skimmer HUD)
   // =========================================================================
   if (
     props.activeSnapEdgeMin !== null &&
@@ -686,7 +725,7 @@ export function renderHorizontalCalendarCanvas(
     props.activeSnapEdgeMin <= winEnd
   ) {
     const sx = Math.round(toX(props.activeSnapEdgeMin)) + 0.5;
-    ctx.strokeStyle = "#facc15";
+    ctx.strokeStyle = T.overlays.snapAmber;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(sx, tier1H);
@@ -694,86 +733,121 @@ export function renderHorizontalCalendarCanvas(
     ctx.stroke();
   }
 
-  // Live "Adesso" (Now) Coral-Red Playhead
+  // Geometric NLE Playhead for Live "Adesso"
   if (props.nowEpochMin >= winStart && props.nowEpochMin <= winEnd) {
     const nx = Math.round(toX(props.nowEpochMin)) + 0.5;
-    ctx.strokeStyle = "#f43f5e";
-    ctx.lineWidth = 1.75;
+
+    ctx.strokeStyle = T.overlays.playheadGlow;
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(nx, tier1H);
+    ctx.moveTo(nx, tier1H + 4);
     ctx.lineTo(nx, h);
     ctx.stroke();
 
-    ctx.fillStyle = "#f43f5e";
+    ctx.strokeStyle = T.overlays.playheadRed;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(nx - 5, tier1H);
-    ctx.lineTo(nx + 5, tier1H);
-    ctx.lineTo(nx, tier1H + 7);
+    ctx.moveTo(nx, tier1H + 2);
+    ctx.lineTo(nx, h);
+    ctx.stroke();
+
+    // Precision geometric pentagon playhead cap
+    ctx.fillStyle = T.overlays.playheadRed;
+    ctx.beginPath();
+    ctx.moveTo(nx - 5.5, tier1H - 2);
+    ctx.lineTo(nx + 5.5, tier1H - 2);
+    ctx.lineTo(nx + 5.5, tier1H + 3.5);
+    ctx.lineTo(nx, tier1H + 9);
+    ctx.lineTo(nx - 5.5, tier1H + 3.5);
     ctx.closePath();
     ctx.fill();
   }
 
-  // FCPX Hover Skimmer + Floating Timecode Pill
+  // FCPX Skimmer Line + Smoothed Floating HUD Timecode Pill
   if (props.skimmerMin !== null && props.skimmerMin >= winStart && props.skimmerMin <= winEnd) {
+    const isBlade = props.activeTool === "BLADE";
     const skX = Math.round(toX(props.skimmerMin)) + 0.5;
-    ctx.strokeStyle =
-      props.activeTool === "BLADE" ? "rgba(239, 68, 68, 0.75)" : "rgba(226, 232, 240, 0.45)";
+    ctx.strokeStyle = isBlade ? T.overlays.skimmerBladeLine : T.overlays.skimmerLine;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(skX, tier1H);
     ctx.lineTo(skX, h);
     ctx.stroke();
 
-    const badgeText =
-      props.liveHUDLabel ??
-      (props.activeTool === "BLADE"
-        ? `✂ ${formatSkimmerBadgeItalian(props.skimmerMin)}`
-        : formatSkimmerBadgeItalian(props.skimmerMin));
-    ctx.font = "600 10.5px ui-monospace, SFMono-Regular, Consolas, monospace";
+    const badgeText = props.liveHUDLabel ?? formatSkimmerBadgeItalian(props.skimmerMin);
+    ctx.font = T.fonts.skimmerHud;
     const textW = ctx.measureText(badgeText).width;
-    const pillW = textW + 14;
+    const iconLeadPx = isBlade && props.liveHUDLabel === null ? 14 : 0;
+    const pillW = textW + iconLeadPx + 16;
+    const pillH = 19;
     const pillX = Math.max(4, Math.min(w - pillW - 4, skX - pillW / 2));
-    const pillY = tier1H + 3;
+    const pillY = tier1H + 2;
 
-    ctx.fillStyle = props.activeTool === "BLADE" ? "#7f1d1d" : "#1e293b";
-    ctx.strokeStyle = props.activeTool === "BLADE" ? "#ef4444" : "#475569";
+    ctx.fillStyle = isBlade ? T.overlays.skimmerBladePillBg : T.overlays.skimmerPillBg;
+    fillRoundedRect(ctx, pillX, pillY, pillW, pillH, 5.5);
+
+    // Top 1px inner sheen on HUD pill
+    ctx.save();
+    clipRoundedRect(ctx, pillX, pillY, pillW, pillH, 5.5);
+    ctx.fillStyle = T.overlays.skimmerPillTopHighlight;
+    ctx.fillRect(pillX, pillY, pillW, 1);
+    ctx.restore();
+
+    ctx.strokeStyle = isBlade ? T.overlays.skimmerBladePillBorder : T.overlays.skimmerPillBorder;
     ctx.lineWidth = 1;
-    fillRoundedRect(ctx, pillX, pillY, pillW, 18, 4);
-    strokeRoundedRect(ctx, pillX, pillY, pillW, 18, 4);
+    strokeRoundedRect(ctx, pillX, pillY, pillW, pillH, 5.5);
 
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillText(badgeText, pillX + 7, pillY + 12.5);
+    if (iconLeadPx > 0) {
+      drawVectorBladeGlyph(ctx, pillX + 8, pillY + 4.5, T.overlays.skimmerPillText);
+    }
+
+    ctx.fillStyle = T.overlays.skimmerPillText;
+    ctx.fillText(badgeText, pillX + 8 + iconLeadPx, pillY + 13);
   }
 
   ctx.restore();
 }
 
-function computeNextSubLaneClipXMap(
+function drawTrackClipsWithAntiCollision(
+  ctx: CanvasRenderingContext2D,
   clips: readonly PositionedClip[],
+  yOffset: number,
   toX: (m: number) => number,
   canvasWidth: number,
-): Map<string, number> {
+  props: HorizontalCalendarRenderProps,
+  queryNorm: string,
+): void {
   const byLane = new Map<number, PositionedClip[]>();
   for (const c of clips) {
     const arr = byLane.get(c.subLane) ?? [];
     arr.push(c);
     byLane.set(c.subLane, arr);
   }
-  const result = new Map<string, number>();
+
   for (const laneClips of byLane.values()) {
     laneClips.sort((a, b) => a.instance.startMin - b.instance.startMin);
+    let lastCalloutRightX = -100;
     for (let i = 0; i < laneClips.length; i += 1) {
       const cur = laneClips[i];
       if (cur === undefined) {
         continue;
       }
       const next = laneClips[i + 1];
-      const limitX =
+      const nextClipX =
         next !== undefined ? Math.min(canvasWidth, toX(next.instance.startMin)) : canvasWidth;
-      result.set(cur.instance.instanceId, limitX);
+      lastCalloutRightX = drawEventClipCard(
+        ctx,
+        cur,
+        yOffset,
+        toX,
+        canvasWidth,
+        props,
+        queryNorm,
+        nextClipX,
+        lastCalloutRightX,
+      );
     }
   }
-  return result;
 }
 
 function drawEventClipCard(
@@ -785,12 +859,14 @@ function drawEventClipCard(
   props: HorizontalCalendarRenderProps,
   queryNorm: string,
   nextSameLaneClipX: number,
-): void {
+  prevCalloutRightX: number,
+): number {
+  const T = OBSIDIAN_CANVAS_TOKENS;
   const { instance } = clip;
   const rawX1 = toX(instance.startMin);
   const rawX2 = toX(instance.endMin);
   if (rawX2 < -2 || rawX1 > canvasWidth + 2) {
-    return;
+    return prevCalloutRightX;
   }
 
   const x1 = Math.max(-2, rawX1);
@@ -798,7 +874,9 @@ function drawEventClipCard(
   const width = Math.max(5, x2 - x1 - 1.5);
   const y = clip.topY + yOffset;
   const height = clip.heightPx;
+  const cardX = x1 + 0.75;
 
+  const palette = resolveTrackPalette(clip.trackColor);
   const isSelected = props.selectedEventId === instance.masterEventId;
   const isHovered = props.hoveredInstanceId === instance.instanceId;
   const matchesSearch =
@@ -812,75 +890,115 @@ function drawEventClipCard(
     ctx.globalAlpha = 0.22;
   }
 
-  // FCPX Clip Body (translucent saturated track fill over dark backing)
-  ctx.fillStyle = "#121822";
-  fillRoundedRect(ctx, x1 + 0.75, y, width, height, 6);
+  // Calibrated WCAG-verified clip card surface
+  ctx.fillStyle = isSelected ? palette.fillSelected : isHovered ? palette.fillHover : palette.fill;
+  fillRoundedRect(ctx, cardX, y, width, height, CLIP_RADIUS_PX);
 
-  ctx.fillStyle = hexToRgba(clip.trackColor, isSelected ? 0.36 : isHovered ? 0.3 : 0.23);
-  fillRoundedRect(ctx, x1 + 0.75, y, width, height, 6);
-
-  // Top / Left FCPX Color Accent Bar
   ctx.save();
-  clipRoundedRect(ctx, x1 + 0.75, y, width, height, 6);
-  ctx.fillStyle = clip.trackColor;
-  ctx.fillRect(x1 + 0.75, y, 4.5, height);
-  if (!instance.isAllDay) {
-    ctx.fillStyle = hexToRgba(clip.trackColor, 0.45);
-    ctx.fillRect(x1 + 0.75, y, width, 3);
-  }
+  clipRoundedRect(ctx, cardX, y, width, height, CLIP_RADIUS_PX);
 
-  // FCPX '[' and ']' Edge Trim Handles when hovered or selected in SELECT mode
-  if (
+  // 3.5px Calibrated Vertical Accent Rail
+  ctx.fillStyle = palette.rail;
+  ctx.fillRect(cardX, y, CLIP_RAIL_WIDTH_PX, height);
+
+  // 1px Top Inner Highlight Sheen
+  ctx.fillStyle = T.overlays.clipTopHighlight;
+  ctx.fillRect(cardX + CLIP_RAIL_WIDTH_PX, y, Math.max(0, width - CLIP_RAIL_WIDTH_PX), 1);
+
+  // Tactile '[' and ']' Trim Handles with Double Notch when hovered or selected in SELECT mode
+  const showTrimHandles =
     props.activeTool === "SELECT" &&
     !instance.sourceReadonly &&
     (isSelected || isHovered) &&
-    width >= 28
-  ) {
-    ctx.fillStyle = hexToRgba(clip.trackColor, 0.85);
-    ctx.fillRect(x1 + 0.75, y, 6, height);
-    ctx.fillRect(x1 + 0.75 + width - 6, y, 6, height);
+    width >= 30;
 
-    ctx.fillStyle = "#f8fafc";
-    const midY = y + height / 2;
-    ctx.fillRect(x1 + 3, midY - 5, 1.5, 10);
-    ctx.fillRect(x1 + width - 3.5, midY - 5, 1.5, 10);
+  if (showTrimHandles) {
+    const gripW = 7;
+    ctx.fillStyle = hexToRgba(palette.rail, 0.34);
+    ctx.fillRect(cardX, y, gripW, height);
+    ctx.fillRect(cardX + width - gripW, y, gripW, height);
+
+    ctx.fillStyle = T.overlays.trimHandleOverlay;
+    ctx.fillRect(cardX + gripW - 1, y, 1, height);
+    ctx.fillRect(cardX + width - gripW, y, 1, height);
+
+    const midY = Math.round(y + height / 2);
+    const notchH = Math.min(10, Math.max(6, height - 10));
+    const notchTop = midY - Math.floor(notchH / 2);
+    ctx.fillStyle = T.overlays.trimHandleNotch;
+    // Left '[' double notch
+    ctx.fillRect(cardX + 2, notchTop, 1, notchH);
+    ctx.fillRect(cardX + 4, notchTop, 1, notchH);
+    // Right ']' double notch
+    ctx.fillRect(cardX + width - 5, notchTop, 1, notchH);
+    ctx.fillRect(cardX + width - 3, notchTop, 1, notchH);
   }
 
-  // Typography (strictly 1:1 glyph ratio via binary-searched ellipsis clipping)
-  const textPadLeft = 9;
-  const maxTextW = width - textPadLeft - 6;
-  if (maxTextW >= 12) {
-    const titlePrefix = instance.recurrence !== "NONE" ? "↻ " : "";
-    if (instance.isAllDay || height <= 28) {
-      ctx.font = "600 11.5px system-ui, -apple-system, sans-serif";
-      ctx.fillStyle = "#f8fafc";
-      const allDayLabel =
-        instance.location.length > 0 && maxTextW > 140
-          ? `${titlePrefix}${instance.title}  •  ${instance.location}`
-          : `${titlePrefix}${instance.title}`;
-      drawClippedText(ctx, allDayLabel, x1 + textPadLeft, y + 15, maxTextW);
-    } else {
-      ctx.font = "600 12px system-ui, -apple-system, sans-serif";
-      ctx.fillStyle = "#f8fafc";
-      drawClippedText(ctx, `${titlePrefix}${instance.title}`, x1 + textPadLeft, y + 18, maxTextW);
+  // Determine whether a lateral side callout has room to display full title + time cleanly
+  const calloutStartX = cardX + width + 6;
+  const availableSideW =
+    !instance.isAllDay && width < 88 && calloutStartX >= prevCalloutRightX + 6
+      ? Math.min(184, nextSameLaneClipX - calloutStartX - 6)
+      : 0;
+  const useLateralCallout = availableSideW >= 36;
 
-      if (maxTextW >= 36) {
+  // Crisp WCAG AAA/AA Typography inside clip card (suppressed when lateral callout takes over narrow pill)
+  const textPadLeft = showTrimHandles ? 10 : 8.5;
+  const textPadRight = showTrimHandles ? 9 : 6;
+  const maxTextW = width - textPadLeft - textPadRight;
+
+  if (!useLateralCallout && maxTextW >= 22) {
+    const hasRecurrence = instance.recurrence !== "NONE";
+    const iconOffset = hasRecurrence && maxTextW >= 32 ? 12 : 0;
+
+    if (instance.isAllDay || height <= 28) {
+      if (iconOffset > 0) {
+        drawVectorRepeatGlyph(ctx, cardX + textPadLeft, y + 6, palette.textSecondary);
+      }
+      ctx.font = T.fonts.clipTitleAllDay;
+      ctx.fillStyle = palette.textPrimary;
+      const allDayLabel =
+        instance.location.length > 0 && maxTextW > 145
+          ? `${instance.title}  •  ${instance.location}`
+          : instance.title;
+      drawClippedText(
+        ctx,
+        allDayLabel,
+        cardX + textPadLeft + iconOffset,
+        y + 15,
+        maxTextW - iconOffset,
+      );
+    } else {
+      if (iconOffset > 0) {
+        drawVectorRepeatGlyph(ctx, cardX + textPadLeft, y + 8.5, palette.textSecondary);
+      }
+      ctx.font = T.fonts.clipTitle;
+      ctx.fillStyle = palette.textPrimary;
+      drawClippedText(
+        ctx,
+        instance.title,
+        cardX + textPadLeft + iconOffset,
+        y + 18.5,
+        maxTextW - iconOffset,
+      );
+
+      if (maxTextW >= 38) {
         const timeStr = formatEventTimeRangeItalian(instance.startMin, instance.endMin, false);
         let metaLine = timeStr;
-        if (instance.location.length > 0 && maxTextW >= 115) {
+        if (instance.location.length > 0 && maxTextW >= 120) {
           metaLine += `  •  ${instance.location}`;
         }
-        if (instance.attendees.length > 0 && maxTextW >= 180) {
+        if (instance.attendees.length > 0 && maxTextW >= 186) {
           metaLine += `  •  ${instance.attendees.length} inv.`;
         }
-        ctx.font = "500 10.5px system-ui, -apple-system, sans-serif";
-        ctx.fillStyle = "#cbd5e1";
-        drawClippedText(ctx, metaLine, x1 + textPadLeft, y + 35, maxTextW);
+        ctx.font = T.fonts.clipMeta;
+        ctx.fillStyle = palette.textSecondary;
+        drawClippedText(ctx, metaLine, cardX + textPadLeft, y + 35.5, maxTextW);
       }
     }
   }
 
-  // Blade Split Dashed Red Cut Line on targeted clip
+  // Blade Split Dashed Cut Line on targeted clip
   if (
     props.bladePreview !== null &&
     props.bladePreview.instanceId === instance.instanceId &&
@@ -888,8 +1006,8 @@ function drawEventClipCard(
     props.bladePreview.cutMin < instance.endMin
   ) {
     const cutX = Math.round(toX(props.bladePreview.cutMin)) + 0.5;
-    ctx.strokeStyle = "#ef4444";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = T.overlays.bladeCutDash;
+    ctx.lineWidth = 1.75;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
     ctx.moveTo(cutX, y);
@@ -900,43 +1018,48 @@ function drawEventClipCard(
 
   ctx.restore();
 
-  // Clip Border (bright FCPX selection ring when selected or search-matched)
+  // Outer Border & Crisp Selection Ring
   if (isSelected) {
-    ctx.strokeStyle = "#f8fafc";
-    ctx.lineWidth = 2;
-  } else if (queryNorm.length > 0 && matchesSearch) {
-    ctx.strokeStyle = "#facc15";
+    ctx.strokeStyle = T.overlays.selectionOuterHalo;
+    ctx.lineWidth = 3;
+    strokeRoundedRect(ctx, cardX, y, width, height, CLIP_RADIUS_PX);
+    ctx.strokeStyle = T.overlays.selectionRing;
     ctx.lineWidth = 1.75;
+    strokeRoundedRect(ctx, cardX, y, width, height, CLIP_RADIUS_PX);
+  } else if (queryNorm.length > 0 && matchesSearch) {
+    ctx.strokeStyle = T.overlays.searchMatchRing;
+    ctx.lineWidth = 1.75;
+    strokeRoundedRect(ctx, cardX, y, width, height, CLIP_RADIUS_PX);
   } else {
-    ctx.strokeStyle = hexToRgba(clip.trackColor, isHovered ? 0.95 : 0.62);
+    ctx.strokeStyle = isHovered ? palette.rail : palette.border;
     ctx.lineWidth = 1;
+    strokeRoundedRect(ctx, cardX, y, width, height, CLIP_RADIUS_PX);
   }
-  strokeRoundedRect(ctx, x1 + 0.75, y, width, height, 6);
 
-  // Adjacent non-colliding callout title+time when zoomed out (clip pill narrower than 54px)
-  if (!instance.isAllDay && width < 54) {
-    const labelStartX = x1 + 0.75 + width + 5;
-    const availableSideW = Math.min(170, nextSameLaneClipX - labelStartX - 6);
-    if (availableSideW >= 28) {
-      const titlePrefix = instance.recurrence !== "NONE" ? "↻ " : "";
-      ctx.font = isSelected
-        ? "700 11px system-ui, -apple-system, sans-serif"
-        : "600 11px system-ui, -apple-system, sans-serif";
-      ctx.fillStyle = isSelected ? "#ffffff" : "#e2e8f0";
-      drawClippedText(ctx, `${titlePrefix}${instance.title}`, labelStartX, y + 20, availableSideW);
+  // Anti-collision lateral callout when clip card is narrow in day/3-day/weekly/monthly zoom
+  let updatedCalloutRightX = Math.max(prevCalloutRightX, cardX + width);
+  if (useLateralCallout) {
+    ctx.font = isSelected ? T.fonts.calloutTitleSelected : T.fonts.calloutTitle;
+    ctx.fillStyle = isSelected ? T.text.calloutSelected : T.text.calloutPrimary;
+    const wTitle = drawClippedText(ctx, instance.title, calloutStartX, y + 19, availableSideW);
 
-      const startDtHr = Math.floor(
-        (((instance.startMin % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY) / 60,
-      );
-      const startDtMn = ((instance.startMin % MINUTES_PER_DAY) + MINUTES_PER_DAY) % 60;
-      const shortClock = formatHHMM(startDtHr, startDtMn);
-      ctx.font = "500 10px ui-monospace, SFMono-Regular, Consolas, monospace";
-      ctx.fillStyle = "#94a3b8";
-      drawClippedText(ctx, shortClock, labelStartX, y + 35, availableSideW);
-    }
+    const timeRange =
+      availableSideW >= 78
+        ? formatEventTimeRangeItalian(instance.startMin, instance.endMin, false)
+        : formatHHMM(
+            Math.floor(
+              (((instance.startMin % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY) / 60,
+            ),
+            ((instance.startMin % MINUTES_PER_DAY) + MINUTES_PER_DAY) % 60,
+          );
+    ctx.font = T.fonts.calloutClock;
+    ctx.fillStyle = T.text.calloutSecondary;
+    const wClock = drawClippedText(ctx, timeRange, calloutStartX, y + 34.5, availableSideW);
+    updatedCalloutRightX = calloutStartX + Math.max(wTitle, wClock);
   }
 
   ctx.restore();
+  return updatedCalloutRightX;
 }
 
 function drawDraftClipOverlay(
@@ -947,25 +1070,27 @@ function drawDraftClipOverlay(
   toX: (m: number) => number,
   canvasWidth: number,
 ): void {
+  const T = OBSIDIAN_CANVAS_TOKENS;
+  const palette = resolveTrackPalette(draft.color);
   const x1 = Math.max(0, toX(draft.startMin));
   const x2 = Math.min(canvasWidth, Math.max(x1 + 8, toX(draft.endMin)));
   const width = Math.max(6, x2 - x1);
 
   ctx.save();
-  ctx.fillStyle = hexToRgba(draft.color, 0.28);
-  fillRoundedRect(ctx, x1, y, width, height, 6);
+  ctx.fillStyle = hexToRgba(palette.rail, 0.24);
+  fillRoundedRect(ctx, x1, y, width, height, CLIP_RADIUS_PX);
 
-  ctx.strokeStyle = draft.color;
-  ctx.lineWidth = 1.75;
+  ctx.strokeStyle = palette.rail;
+  ctx.lineWidth = 1.5;
   ctx.setLineDash([5, 3]);
-  strokeRoundedRect(ctx, x1, y, width, height, 6);
+  strokeRoundedRect(ctx, x1, y, width, height, CLIP_RADIUS_PX);
   ctx.setLineDash([]);
 
   const durLabel = formatDurationBadgeItalian(draft.endMin - draft.startMin);
   const rangeLabel = `${formatEventTimeRangeItalian(draft.startMin, draft.endMin, draft.isAllDay)} (${durLabel})`;
   if (width >= 48) {
-    ctx.font = "600 11px system-ui, -apple-system, sans-serif";
-    ctx.fillStyle = "#f8fafc";
+    ctx.font = T.fonts.draftLabel;
+    ctx.fillStyle = T.text.draftLabel;
     drawClippedText(
       ctx,
       `Nuovo evento • ${rangeLabel}`,
@@ -974,6 +1099,53 @@ function drawDraftClipOverlay(
       width - 14,
     );
   }
+  ctx.restore();
+}
+
+function drawVectorRepeatGlyph(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  strokeColor: string,
+): void {
+  ctx.save();
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = 1.35;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.arc(x + 4.5, y + 4.5, 3.5, -Math.PI * 0.75, Math.PI * 0.65);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + 6.8, y + 0.8);
+  ctx.lineTo(x + 8.3, y + 2.3);
+  ctx.lineTo(x + 6.3, y + 3.1);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawVectorBladeGlyph(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  strokeColor: string,
+): void {
+  ctx.save();
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = 1.3;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(x + 2.2, y + 2.5, 1.6, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x + 2.2, y + 7.5, 1.6, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + 3.6, y + 3.3);
+  ctx.lineTo(x + 9.2, y + 7.8);
+  ctx.moveTo(x + 3.6, y + 6.7);
+  ctx.lineTo(x + 9.2, y + 2.2);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -1017,7 +1189,7 @@ function drawClippedText(
     ctx.fillText(text, x, y);
     return fullW;
   }
-  const ellipsis = "…";
+  const ellipsis = "...";
   const ellW = ctx.measureText(ellipsis).width;
   if (ellW > maxWidth) {
     return 0;
@@ -1079,15 +1251,4 @@ function clipRoundedRect(
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, radius);
   ctx.clip();
-}
-
-function hexToRgba(hex: string, alpha: number): string {
-  const clean = hex.replace("#", "");
-  if (clean.length !== 6) {
-    return `rgba(59, 130, 246, ${alpha})`;
-  }
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }

@@ -2,12 +2,13 @@ import type { CalendarEvent, CalendarTrack } from "../../domain/calendarModel";
 import {
   type ApiSyncResult,
   type BackendSyncStatus,
+  generateDeterministicFallbackUuid,
   generateUuidV4,
   getOrCreateTenantId,
-} from "./workspaceClient";
+} from "./tenantSession";
 
-export type { BackendSyncStatus };
-export { generateUuidV4, getOrCreateTenantId };
+export type { ApiSyncResult, BackendSyncStatus };
+export { generateDeterministicFallbackUuid, generateUuidV4, getOrCreateTenantId };
 
 const DEFAULT_TIMEOUT_MS = 3500;
 const RETRY_DELAY_MS = 120;
