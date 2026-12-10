@@ -131,7 +131,7 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--p-space-5);
+  gap: var(--p-space-3);
   padding: 0 var(--p-space-6);
   background: var(--bg-chrome);
   border-bottom: 1px solid var(--border-structural);
@@ -141,8 +141,12 @@ textarea {
 .nle-header-cluster {
   display: flex;
   align-items: center;
-  gap: var(--p-space-3);
+  gap: var(--p-space-2);
   min-width: 0;
+}
+
+.nle-header-actions {
+  flex: 0 1 auto;
 }
 
 .nle-brand {
@@ -225,7 +229,9 @@ textarea {
   position: relative;
   display: flex;
   align-items: center;
-  width: 166px;
+  width: clamp(118px, calc(100vw - 1144px), 172px);
+  min-width: 112px;
+  flex-shrink: 1;
   height: var(--control-height-md);
   background: var(--bg-well);
   border: 1px solid var(--border-interactive);

@@ -16,6 +16,13 @@ export interface AppProps {
 export function App({ initialState }: AppProps = {}) {
   const ws = useCalendarWorkspace(initialState);
   const { state, interactions } = ws;
+  const winEndMin = state.viewportStartMin + state.viewportSpanMin;
+  const inViewportCount = ws.visibleInstances.filter(
+    (inst) => inst.endMin > state.viewportStartMin && inst.startMin < winEndMin,
+  ).length;
+  const inViewportAllDayCount = ws.geometry.allDayClips.filter(
+    (c) => c.instance.endMin > state.viewportStartMin && c.instance.startMin < winEndMin,
+  ).length;
 
   const stepPeriod = (direction: -1 | 1): void => {
     const delta = direction * Math.max(180, Math.round(state.viewportSpanMin * 0.85));
@@ -81,6 +88,7 @@ export function App({ initialState }: AppProps = {}) {
       <div className="nle-workspace-row">
         <TrackSidebar
           geometry={ws.geometry}
+          visibleAllDayCount={inViewportAllDayCount}
           allTracks={state.tracks}
           trackEventCounts={ws.trackEventCounts}
           scrollRef={ws.trackSidebarScrollRef}
@@ -129,7 +137,7 @@ export function App({ initialState }: AppProps = {}) {
         </span>
         <span className="nle-status-metrics tabular-nums">
           {state.lastImportNotice !== null ? `${state.lastImportNotice}  •  ` : ""}
-          {ws.visibleInstances.length} eventi in finestra ({state.tracks.length} calendari)
+          {inViewportCount} eventi in finestra ({state.tracks.length} calendari)
         </span>
       </footer>
 

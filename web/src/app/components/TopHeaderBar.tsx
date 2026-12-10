@@ -106,7 +106,7 @@ export function TopHeaderBar({
         </span>
       </div>
 
-      <div className="nle-header-cluster">
+      <div className="nle-header-cluster nle-header-actions">
         <div className="nle-search-box">
           <span className="nle-search-icon">
             <Icon name="search" size={14} />
@@ -150,24 +150,26 @@ export function TopHeaderBar({
           onChange={handleFileChange}
           className="sr-only-input"
         />
-        <button
-          type="button"
-          className="nle-btn"
-          onClick={() => fileInputRef.current?.click()}
-          title="Importa calendario standard RFC 5545 (.ics)"
-        >
-          <Icon name="upload" size={14} />
-          <span>Importa .ics</span>
-        </button>
-        <button
-          type="button"
-          className="nle-btn"
-          onClick={onExportIcs}
-          title="Esporta tutti gli eventi in formato standard .ics"
-        >
-          <Icon name="download" size={14} />
-          <span>Esporta .ics</span>
-        </button>
+        <div className="nle-capsule" role="group" aria-label="Importa ed esporta calendario .ics">
+          <button
+            type="button"
+            className="nle-capsule-btn"
+            onClick={() => fileInputRef.current?.click()}
+            title="Importa calendario standard RFC 5545 (.ics)"
+          >
+            <Icon name="upload" size={14} />
+            <span>Importa .ics</span>
+          </button>
+          <button
+            type="button"
+            className="nle-capsule-btn"
+            onClick={onExportIcs}
+            title="Esporta tutti gli eventi in formato standard .ics"
+          >
+            <Icon name="download" size={14} />
+            <span>Esporta .ics</span>
+          </button>
+        </div>
 
         <button type="button" className="nle-btn nle-btn-primary" onClick={onQuickCreateEvent}>
           <Icon name="plus" size={14} />

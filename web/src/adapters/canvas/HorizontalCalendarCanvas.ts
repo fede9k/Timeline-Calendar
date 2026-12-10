@@ -7,6 +7,7 @@ import {
   formatEventTimeRangeItalian,
   formatHHMM,
   formatSkimmerBadgeItalian,
+  formatTimeOnlyMin,
   MINUTES_PER_DAY,
   MINUTES_PER_HOUR,
   weekdayMondayZero,
@@ -77,6 +78,9 @@ export interface NavigatorMinimapProps {
 const TRIM_HANDLE_HIT_PX = 8;
 const CLIP_RAIL_WIDTH_PX = 3.5;
 const CLIP_RADIUS_PX = 6;
+const LATERAL_CALLOUT_MAX_CLIP_WIDTH_PX = 38;
+const LATERAL_CALLOUT_MIN_SIDE_WIDTH_PX = 44;
+const LATERAL_CALLOUT_MIN_ADVANTAGE_PX = 20;
 
 export function canvasXToMinute(
   offsetX: number,
@@ -202,6 +206,9 @@ function hitTestClipList(
       viewportStartMin,
       viewportSpanMin,
     );
+    if (rawX2 <= 0.5 || rawX1 >= cssWidth - 0.5) {
+      continue;
+    }
     const x1 = rawX1;
     const x2 = Math.max(rawX1 + 8, rawX2);
 
@@ -927,13 +934,14 @@ function drawEventClipCard(
   const { instance } = clip;
   const rawX1 = toX(instance.startMin);
   const rawX2 = toX(instance.endMin);
-  if (rawX2 < -2 || rawX1 > canvasWidth + 2) {
+  if (rawX2 <= 0.5 || rawX1 >= canvasWidth - 0.5) {
     return prevCalloutRightX;
   }
 
   const x1 = Math.max(-2, rawX1);
   const x2 = Math.min(canvasWidth + 2, Math.max(rawX1 + 6, rawX2));
   const width = Math.max(5, x2 - x1 - 1.5);
+  const fullClipWidth = Math.max(5, Math.max(rawX1 + 6, rawX2) - rawX1 - 1.5);
   const y = clip.topY + yOffset;
   const height = clip.heightPx;
   const cardX = x1 + 0.75;
@@ -997,22 +1005,33 @@ function drawEventClipCard(
     ctx.fillRect(cardX + width - 3, notchTop, 1, notchH);
   }
 
-  // Determine whether a lateral side callout has room to display full title + time cleanly
+  // Crisp WCAG AAA/AA Typography inside clip card vs. anti-collision lateral callout for narrow multi-day/weekly/monthly pills
+  const compactCardPad = width < 56;
+  const textPadLeft = showTrimHandles ? 9.5 : compactCardPad ? 6.5 : 7.5;
+  const textPadRight = showTrimHandles ? 8.5 : compactCardPad ? 3 : 4;
+  const maxTextW = Math.max(0, width - textPadLeft - textPadRight);
+  const nominalInternalTextW = Math.max(0, fullClipWidth - (fullClipWidth < 56 ? 9.5 : 11.5));
+
   const calloutStartX = cardX + width + 6;
+  const rightBoundX = Math.min(canvasWidth, nextSameLaneClipX);
+  const isNarrowTimedPill =
+    !instance.isAllDay &&
+    fullClipWidth < LATERAL_CALLOUT_MAX_CLIP_WIDTH_PX &&
+    width < LATERAL_CALLOUT_MAX_CLIP_WIDTH_PX;
   const availableSideW =
-    !instance.isAllDay && width < 88 && calloutStartX >= prevCalloutRightX + 6
-      ? Math.min(184, nextSameLaneClipX - calloutStartX - 6)
+    isNarrowTimedPill && calloutStartX >= 4 && calloutStartX >= prevCalloutRightX + 6
+      ? Math.min(184, rightBoundX - calloutStartX - 6)
       : 0;
-  const useLateralCallout = availableSideW >= 36;
+  const useLateralCallout =
+    availableSideW >=
+    Math.max(
+      LATERAL_CALLOUT_MIN_SIDE_WIDTH_PX,
+      nominalInternalTextW + LATERAL_CALLOUT_MIN_ADVANTAGE_PX,
+    );
 
-  // Crisp WCAG AAA/AA Typography inside clip card (suppressed when lateral callout takes over narrow pill)
-  const textPadLeft = showTrimHandles ? 10 : 8.5;
-  const textPadRight = showTrimHandles ? 9 : 6;
-  const maxTextW = width - textPadLeft - textPadRight;
-
-  if (!useLateralCallout && maxTextW >= 22) {
+  if (!useLateralCallout && maxTextW >= 16) {
     const hasRecurrence = instance.recurrence !== "NONE";
-    const iconOffset = hasRecurrence && maxTextW >= 32 ? 12 : 0;
+    const iconOffset = hasRecurrence && maxTextW >= 34 ? 12 : 0;
 
     if (instance.isAllDay || height <= 28) {
       if (iconOffset > 0) {
@@ -1032,8 +1051,30 @@ function drawEventClipCard(
         maxTextW - iconOffset,
       );
     } else {
+      ctx.font = T.fonts.clipMeta;
+      const fullTimeStr = formatEventTimeRangeItalian(instance.startMin, instance.endMin, false);
+      const startOnlyStr = formatTimeOnlyMin(instance.startMin);
+      let metaLine: string | null = null;
+      if (ctx.measureText(fullTimeStr).width <= maxTextW) {
+        metaLine = fullTimeStr;
+        if (instance.location.length > 0 && maxTextW >= 120) {
+          metaLine += `  •  ${instance.location}`;
+        }
+        if (instance.attendees.length > 0 && maxTextW >= 186) {
+          metaLine += `  •  ${instance.attendees.length} inv.`;
+        }
+      } else if (ctx.measureText(startOnlyStr).width <= maxTextW) {
+        metaLine = startOnlyStr;
+      }
+
+      const titleBaselineY = metaLine !== null ? y + 18.5 : y + Math.round(height / 2) + 4;
       if (iconOffset > 0) {
-        drawVectorRepeatGlyph(ctx, cardX + textPadLeft, y + 8.5, palette.textSecondary);
+        drawVectorRepeatGlyph(
+          ctx,
+          cardX + textPadLeft,
+          metaLine !== null ? y + 8.5 : y + Math.round(height / 2) - 5,
+          palette.textSecondary,
+        );
       }
       ctx.font = T.fonts.clipTitle;
       ctx.fillStyle = palette.textPrimary;
@@ -1041,19 +1082,11 @@ function drawEventClipCard(
         ctx,
         instance.title,
         cardX + textPadLeft + iconOffset,
-        y + 18.5,
+        titleBaselineY,
         maxTextW - iconOffset,
       );
 
-      if (maxTextW >= 38) {
-        const timeStr = formatEventTimeRangeItalian(instance.startMin, instance.endMin, false);
-        let metaLine = timeStr;
-        if (instance.location.length > 0 && maxTextW >= 120) {
-          metaLine += `  •  ${instance.location}`;
-        }
-        if (instance.attendees.length > 0 && maxTextW >= 186) {
-          metaLine += `  •  ${instance.attendees.length} inv.`;
-        }
+      if (metaLine !== null) {
         ctx.font = T.fonts.clipMeta;
         ctx.fillStyle = palette.textSecondary;
         drawClippedText(ctx, metaLine, cardX + textPadLeft, y + 35.5, maxTextW);
@@ -1099,24 +1132,20 @@ function drawEventClipCard(
     strokeRoundedRect(ctx, cardX, y, width, height, CLIP_RADIUS_PX);
   }
 
-  // Anti-collision lateral callout when clip card is narrow in day/3-day/weekly/monthly zoom
+  // Anti-collision lateral callout when clip card is a narrow pill in multi-day/weekly/monthly zoom
   let updatedCalloutRightX = Math.max(prevCalloutRightX, cardX + width);
   if (useLateralCallout) {
     ctx.font = isSelected ? T.fonts.calloutTitleSelected : T.fonts.calloutTitle;
     ctx.fillStyle = isSelected ? T.text.calloutSelected : T.text.calloutPrimary;
     const wTitle = drawClippedText(ctx, instance.title, calloutStartX, y + 19, availableSideW);
 
-    const timeRange =
-      availableSideW >= 78
-        ? formatEventTimeRangeItalian(instance.startMin, instance.endMin, false)
-        : formatHHMM(
-            Math.floor(
-              (((instance.startMin % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY) / 60,
-            ),
-            ((instance.startMin % MINUTES_PER_DAY) + MINUTES_PER_DAY) % 60,
-          );
     ctx.font = T.fonts.calloutClock;
     ctx.fillStyle = T.text.calloutSecondary;
+    const fullTimeRange = formatEventTimeRangeItalian(instance.startMin, instance.endMin, false);
+    const timeRange =
+      ctx.measureText(fullTimeRange).width <= availableSideW
+        ? fullTimeRange
+        : formatTimeOnlyMin(instance.startMin);
     const wClock = drawClippedText(ctx, timeRange, calloutStartX, y + 34.5, availableSideW);
     updatedCalloutRightX = calloutStartX + Math.max(wTitle, wClock);
   }

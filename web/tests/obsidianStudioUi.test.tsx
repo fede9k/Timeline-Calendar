@@ -498,4 +498,25 @@ describe("Obsidian Studio Design System, Custom Controls & Interaction Edge Case
       }
     }
   });
+
+  it("renders full Settimana range headers and compact .ics capsule in TopHeaderBar", () => {
+    const decThu = daysFromCivil(2026, 12, 10);
+    const decSession = createCalendarSession({
+      todayDayIndex: decThu,
+      nowEpochMin: decThu * MINUTES_PER_DAY + 600,
+    });
+    const decHtml = renderToStaticMarkup(<App initialState={decSession} />);
+    expect(decHtml).toContain("Dicembre 2026  •  Lun 7 – Dom 13 Dic");
+    expect(decHtml).toContain('aria-label="Importa ed esporta calendario .ics"');
+    expect(decHtml).toContain("Importa .ics");
+    expect(decHtml).toContain("Esporta .ics");
+
+    const sepWed = daysFromCivil(2026, 9, 16);
+    const sepSession = createCalendarSession({
+      todayDayIndex: sepWed,
+      nowEpochMin: sepWed * MINUTES_PER_DAY + 600,
+    });
+    const sepHtml = renderToStaticMarkup(<App initialState={sepSession} />);
+    expect(sepHtml).toContain("Settembre 2026  •  Lun 14 – Dom 20 Set");
+  });
 });

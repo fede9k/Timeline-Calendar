@@ -7,6 +7,7 @@ import { HiddenTracksTray, type PopoverAnchorBox, TrackColorPopover } from "./Tr
 
 export interface TrackSidebarProps {
   readonly geometry: MultiTrackLayoutGeometry;
+  readonly visibleAllDayCount?: number;
   readonly allTracks: readonly CalendarTrack[];
   readonly trackEventCounts: ReadonlyMap<string, number>;
   readonly scrollRef: RefObject<HTMLDivElement | null>;
@@ -22,6 +23,7 @@ export interface TrackSidebarProps {
 
 export function TrackSidebar({
   geometry,
+  visibleAllDayCount,
   allTracks,
   trackEventCounts,
   scrollRef,
@@ -104,8 +106,10 @@ export function TrackSidebar({
 
       <div className="nle-sidebar-allday-row" style={{ height: geometry.allDayHeightPx }}>
         <span>Tutto il giorno</span>
-        {geometry.allDayClips.length > 0 && (
-          <span className="nle-count-pill tabular-nums">{geometry.allDayClips.length}</span>
+        {(visibleAllDayCount ?? geometry.allDayClips.length) > 0 && (
+          <span className="nle-count-pill tabular-nums">
+            {visibleAllDayCount ?? geometry.allDayClips.length}
+          </span>
         )}
       </div>
 
