@@ -13,7 +13,7 @@ Follow this deterministic 5-stage pipeline whenever implementing a new milestone
 ## Stage 1: Contract & Golden Vector Definition
 1. Read `AGENTS.md`, `docs/MASTER_PROMPT.md`, and the relevant `docs/adr/ADR-*.md`.
 2. If magnetic timeline physics or state transitions are affected, update `specs/magnetic-solver-cases.json` **first** before writing implementation code.
-3. Invoke `tlc-ergonomics-reg` (`invoke_subagent`) to review the proposed UX/data contract for cognitive load (`[NEURO]`), initiation friction / non-punitive overflow (`[CBT-CLINICAL]`), and EU MDR 2017/745 Non-SaMD compliance (`[SCOPE-REG]`). Resolve any `VETOED` finding before Stage 2.
+3. Invoke `tlc-ergonomics-reg` (`invoke_subagent`) to review the proposed UX/data contract for spatial clarity & cognitive ergonomics (`[ERGONOMICS]`), NLE design craft & WCAG contrast (`[UX-CRAFT]`), and EU MDR 2017/745 Non-SaMD compliance (`[SCOPE-REG]`). Resolve any `VETOED` finding before Stage 2.
 
 ## Stage 2: Parallel Core Implementation
 Invoke in parallel (when decoupled by `specs/` or API contract):

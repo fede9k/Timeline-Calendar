@@ -1,7 +1,7 @@
 # ADR-01: Mathematical Specification & Cross-Language Parity of the 1D Magnetic Layout Solver
 
 - **Status**: Accepted
-- **Owners**: `[SYS-ARCH]`, `[NLE-RUNTIME]`, `[NEURO]`
+- **Owners**: `[SYS-ARCH]`, `[NLE-RUNTIME]`, `[ERGONOMICS]`
 
 ## Context
 A calendar inspired by Final Cut Pro X must recalculate timeline ripple previews in `< 2 ms` per frame in the browser while producing the exact same deterministic schedule on the Go 1.27 backend when processing multi-device commands or external `.ics`/CalDAV drift. Arbitrary 2D multi-track task lanes create cognitive split-attention (Sweller, 1988) and ambiguous 2D packing behavior.

@@ -32,5 +32,13 @@ web/coverage/
 !.env.example
 *.pem
 *.key
+*.p12
+*.pfx
+*.crt
+id_rsa*
+id_ed25519*
+.npmrc
+*.sql.dump
+*.backup
 infra/gitea-runner/.runner
 infra/gitea-runner/data/

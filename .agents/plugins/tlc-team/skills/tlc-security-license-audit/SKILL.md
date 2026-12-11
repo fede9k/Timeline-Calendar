@@ -31,4 +31,4 @@ Inspect `backend/internal/adapters/crypto/` and verify:
 Inspect `backend/migrations/` and `backend/internal/adapters/postgres/`:
 1. Every tenant-scoped table has `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`.
 2. `tlc_app_runtime` is created with `NOBYPASSRLS` and is NOT the table owner (`tlc_migrator` owns DDL).
-3. When Docker / PostgreSQL 17 is running, set `TLC_TEST_DATABASE_URL` and run `go test -v ./internal/adapters/postgres/...` to verify cross-tenant read/write rejection.
+3. When Docker / PostgreSQL 17 is running, set `TLC_TEST_ADMIN_DATABASE_URL` and `TLC_TEST_APP_DATABASE_URL` and run `go test -v ./internal/adapters/postgres/...` to verify cross-tenant read/write rejection.

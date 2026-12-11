@@ -5,7 +5,7 @@ Timeline-Calendar is a commercial cloud-agnostic calendar system combining a can
 - **EU MDR 2017/745 (MDCG 2019-11 / 2025-4) Non-SaMD Invariant**: Source code identifiers, SQL schemas, API contracts, telemetry, and UI copy MUST NEVER contain clinical, diagnostic, medical, or therapeutic terminology (`adhd`, `symptom`, `therapy`, `therapeutic`, `diagnosis`, `diagnostic`, `clinical`, `disorder`, `patient`, `treatment`, `medication`). Enforced mechanically by `python dev.py lint`.
 
 ## 2. Verified Toolchains & Mandatory Quality-Gate Commands
-All checks run identically on Windows developer hosts, Antigravity `Stop` hooks, Git pre-commit hooks, and Linux Gitea Actions via `dev.py` (Python 3 stdlib):
+All checks run identically on Windows developer hosts, Antigravity `Stop` hooks, Git pre-commit hooks, and Linux CI (GitHub Actions & Gitea Actions) via `dev.py` (Python 3 stdlib):
 - `python dev.py fmt` — Auto-format Go (`gofmt`) and Web TypeScript/JSON/CSS (`prettier`).
 - `python dev.py fmt-check` — Read-only formatting verification.
 - `python dev.py lint` — Executes all static gates: hexagonal boundary checks, permissive license allowlist, EU MDR Non-SaMD lexicon scan, `go vet` / `golangci-lint`, `eslint --max-warnings 0`, and `tsc --noEmit`.

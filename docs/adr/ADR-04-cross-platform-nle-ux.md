@@ -1,7 +1,7 @@
 # ADR-04: Cross-Platform NLE Ergonomics (Desktop Canvas vs Mobile 1-Thumb) & Edit/Play FSM
 
 - **Status**: Accepted
-- **Owners**: `[NLE-RUNTIME]`, `[NEURO]`, `[CBT-CLINICAL]`
+- **Owners**: `[NLE-RUNTIME]`, `[ERGONOMICS]`, `[UX-CRAFT]`
 
 ## Context
 Rich timeline editing interfaces risk inducing "meta-procrastination" (spending 30 minutes rearranging blocks instead of executing work) and breaking usability on mobile devices operated one-handed in transit.

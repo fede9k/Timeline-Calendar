@@ -41,7 +41,7 @@ Ogni evoluzione architetturale o sprint feature attiva i 5 subagent specializzat
 | :--- | :--- | :--- |
 | **`tlc-sys-arch`** (`[SYS-ARCH]`) | Backend Go 1.27, PostgreSQL Dual-Layer, RFC 5545, Outbox Sync, concorrenza | Modelli dati che perdono stato nei round-trip `.ics`/CalDAV o causano race condition |
 | **`tlc-nle-runtime`** (`[NLE-RUNTIME]`) | Solver TS `< 2 ms`, Canvas 2D proporzionale 60fps, FSM `PLANNING`/`EXECUTING`, Mobile 1-Thumb | Interazioni bloccate sulla rete, frame drop o layout mobile non usabili a una mano |
-| **`tlc-ergonomics-reg`** (`[NEURO + CBT + SCOPE-REG]`) | Carico cognitivo, frizione d'avvio, anti-technoableism, taglio MVP, EU MDR Non-SaMD | Multi-track caotico, badge rossi punitivi, scope creep Fase 2, qualsiasi lessico clinico/medico |
+| **`tlc-ergonomics-reg`** (`[ERGONOMICS + UX-CRAFT + SCOPE-REG]`) | Carico cognitivo, chiarezza spaziale NLE, accessibilità WCAG AA, taglio MVP, EU MDR Non-SaMD | Sovrapposizioni tipografiche, badge rossi punitivi, scope creep Fase 2, qualsiasi lessico clinico/medico |
 | **`tlc-sec-license`** (`[APPSEC-LIC]`) | `AES-256-GCM`+`AAD`, PostgreSQL `RLS` `NOBYPASSRLS`, GDPR Crypto-Shredding, OWASP ASVS, SBOM | Colonne PII in chiaro, query fuori `RLS`, token in `localStorage`, dipendenze copyleft/unknown |
 | **`tlc-devops`** (`[DEVOPS-QA]`) | `dev.py` (6 gate), Golden Parity TS<->Go, Docker `distroless`, self-hosted Gitea CI | Drift tra ambiente locale e CI, build con warning, container root o esposizione `docker.sock` |
 
@@ -64,4 +64,4 @@ Quando questo prompt viene utilizzato per avviare una sessione di sviluppo sul r
 ## 5. Riferimenti Normativi, Tecnici e Scientifici
 - **Standard Tecnici & Sicurezza**: IETF RFC 5545, RFC 7986, RFC 5546, RFC 4791; NIST SP 800-38D (AES-GCM); RFC 9106 (Argon2); OWASP ASVS v4.0.3; PostgreSQL 17 Row Security Policies.
 - **Quadro Regolatorio**: Regolamento (UE) 2016/679 (GDPR Art. 17, 25, 32); Regolamento (UE) 2017/745 (MDR), Linee guida MDCG 2019-11 e MDCG 2025-4.
-- **Letteratura Ergonomia Cognitiva (Evidence-Informed Design)**: Barkley (1997); Sweller (1988); Gollwitzer (1999); Sonuga-Barke & Castellanos (2007); Gawrilow et al. (2011); Solanto (2011); Volkow et al. (2011); Rohlf et al. (2012); Noreika et al. (2013); Sonne et al. (2016); Safren et al. (2017); Ramsay (2020); Spiel et al. (CHI 2022); Zheng et al. (2022).
+- **Letteratura HCI & Ergonomia Cognitiva (Evidence-Informed Design)**: Sweller (1988, *Cognitive Load Theory*); Gollwitzer (1999, *Implementation Intentions*); Monsell (2003, *Task Switching*); Mark, Gudith & Klocke (CHI 2008, *Cost of Interrupted Work*); Leroy (2009, *Attention Residue*); Spiel et al. (CHI 2022).
